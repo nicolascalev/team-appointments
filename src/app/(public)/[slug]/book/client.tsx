@@ -115,10 +115,13 @@ function BookServiceClient({
   service,
   slug,
   minDateKey,
+  initialDate,
 }: {
   service: BookingService;
   slug: string;
   minDateKey: string;
+  /** ?date= from the URL, read on the server so the first render matches. */
+  initialDate: string | null;
 }) {
   // State for selected slot
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
@@ -291,6 +294,7 @@ function BookServiceClient({
               <div>
                 <BookingServiceDateInput
                   minDate={minDateKey}
+                  initialDate={initialDate}
                   businessHours={service.team.businessHours}
                 />
               </div>

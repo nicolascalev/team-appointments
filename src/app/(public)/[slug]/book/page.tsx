@@ -14,7 +14,7 @@ export default async function BookPage({
   searchParams: Promise<SearchParams>;
 }) {
   const { slug } = await params;
-  const { serviceId } = await searchParams;
+  const { serviceId, date } = await searchParams;
 
   if (!serviceId || typeof serviceId !== "string") {
     return redirect(`/${slug}`);
@@ -27,7 +27,8 @@ export default async function BookPage({
     return <div>{serviceError}</div>;
   }
 
-  if (!service) {
+  // Unknown service, or a service of a different business than the URL's.
+  if (!service || service.team.slug !== slug) {
     return notFound();
   }
 
@@ -37,6 +38,11 @@ export default async function BookPage({
   );
 
   return (
-    <BookServiceClient service={service} slug={slug} minDateKey={minDateKey} />
+    <BookServiceClient
+      service={service}
+      slug={slug}
+      minDateKey={minDateKey}
+      initialDate={typeof date === "string" ? date : null}
+    />
   );
 }

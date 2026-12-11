@@ -44,12 +44,13 @@ export async function getBookingPageData(slug: string) {
     })
   );
 
-  if (!team) {
-    return { data: null, error: "Team not found" };
-  }
-
   if (teamError) {
     return { data: null, error: "Failed to load team" };
+  }
+
+  // No team: data and error are both null, and the page renders its 404.
+  if (!team) {
+    return { data: null, error: null };
   }
 
   return { data: team, error: null };
@@ -87,12 +88,13 @@ export async function getServiceBookingPageData(serviceId: string) {
     })
   );
 
-  if (!service) {
-    return { data: null, error: "Service not found" };
-  }
-
   if (serviceError) {
     return { data: null, error: "Failed to load service" };
+  }
+
+  // No service: data and error are both null, and the page renders its 404.
+  if (!service) {
+    return { data: null, error: null };
   }
 
   return { data: service, error: null };
