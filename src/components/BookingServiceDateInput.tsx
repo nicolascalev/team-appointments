@@ -6,16 +6,17 @@ import { dayOfWeekOf } from "@/lib/timezone";
 
 function BookingServiceDateInput({
   minDate,
+  initialDate,
   businessHours,
 }: {
+  /** Selected date from the URL (?date=), passed from the server. */
+  initialDate: string | null;
   /** Earliest bookable calendar date ("YYYY-MM-DD") in the team's timezone. */
   minDate: string;
   businessHours: BusinessHour[];
 }) {
-  const [selectedDate, setSelectedDate] = useState<string | null>(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-    return searchParams.get('date') || null;
-  });
+  // Reading window.location here would crash the server render (HTTP 500).
+  const [selectedDate, setSelectedDate] = useState<string | null>(initialDate);
 
   const handleDateChange = (date: string | null) => {
     setSelectedDate(date);
