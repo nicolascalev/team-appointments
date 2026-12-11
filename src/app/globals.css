@@ -4,15 +4,123 @@ body {
   font-family: var(--font-inter);
 }
 
-@keyframes scroll-left-to-right {
-  0% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-100%);
-  }
+/* ---------- Marketing / landing ---------- */
+
+/* In-page anchors (#features, #faq, ...) land below the fixed 60px header */
+html {
+  scroll-padding-top: 72px;
+}
+
+/* Warm cream surface. The homepage is always light; other public pages that
+   reuse landing sections also need a sensible dark-mode variant. */
+.landing-cream {
+  background: #f6f4f1;
+}
+[data-mantine-color-scheme="dark"] .landing-cream {
+  background: var(--mantine-color-dark-8);
+}
+
+/* Cream card on white backgrounds (e.g. blog cards, step markers) */
+.landing-cream-card {
+  background: #f6f4f1;
+}
+[data-mantine-color-scheme="dark"] .landing-cream-card {
+  background: var(--mantine-color-dark-6);
 }
 
 .home-accordion .mantine-Accordion-control:hover {
   background: #ded8ce;
+}
+[data-mantine-color-scheme="dark"] .home-accordion .mantine-Accordion-control:hover {
+  background: var(--mantine-color-dark-6);
+}
+
+/* Video section: keep overlaid copy readable on any poster */
+.landing-video-overlay {
+  background: linear-gradient(
+    to top,
+    rgba(10, 10, 10, 0.88) 0%,
+    rgba(10, 10, 10, 0.55) 40%,
+    rgba(10, 10, 10, 0.05) 100%
+  );
+}
+
+.landing-card-link {
+  transition: transform 150ms ease;
+}
+.landing-card-link:hover {
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-card-link:hover {
+    transform: none;
+  }
+}
+
+/* Near-black primary CTA: flips to white in dark mode so it stays visible
+   on dark surfaces (header, pricing, FAQ on non-home public pages). */
+[data-mantine-color-scheme="dark"] .landing-cta {
+  /* !important: Mantine sets these variables inline on the button */
+  --button-bg: var(--mantine-color-white) !important;
+  --button-hover: var(--mantine-color-gray-3) !important;
+  --button-color: var(--mantine-color-black) !important;
+}
+
+/* Tailwind's preflight removes list bullets; restore them in legal pages */
+.legal-prose ul {
+  list-style: disc;
+}
+.legal-prose ol {
+  list-style: decimal;
+}
+
+/* Blog post body (CMS rich text). Tailwind's preflight strips heading sizes,
+   margins and list bullets, and the typography plugin isn't installed, so
+   `.prose` needs these rules for articles to read properly. */
+.prose {
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+.prose p {
+  margin: 0 0 1.25em;
+}
+.prose h2 {
+  font-size: 1.625rem;
+  line-height: 1.3;
+  font-weight: 600;
+  margin: 2.25em 0 0.75em;
+}
+.prose h3 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 600;
+  margin: 1.75em 0 0.5em;
+}
+.prose ul,
+.prose ol {
+  margin: 0 0 1.25em;
+  padding-left: 1.5em;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li {
+  margin: 0.35em 0;
+  padding-left: 0.25em;
+}
+.prose blockquote {
+  margin: 1.5em 0;
+  padding: 0.75em 1.25em;
+  border-left: 3px solid var(--mantine-color-indigo-6);
+  background: #f6f4f1;
+  border-radius: 0 8px 8px 0;
+}
+[data-mantine-color-scheme="dark"] .prose blockquote {
+  background: var(--mantine-color-dark-6);
+}
+.prose strong {
+  font-weight: 600;
 }

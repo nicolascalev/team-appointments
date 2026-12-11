@@ -2,7 +2,7 @@
 import { updateTeamSettings } from "@/actions/team";
 import { teamSettingsSchema } from "@/lib/validation-schemas";
 import { Button, Group, NumberInput, Select, Textarea } from "@mantine/core";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
@@ -30,7 +30,7 @@ function TeamSettingsForm({ defaultValues, onSuccess }: TeamSettingsFormProps) {
       maxAppointmentsPerEmployee:
         defaultValues?.maxAppointmentsPerEmployee || undefined,
     },
-    validate: zodResolver(teamSettingsSchema),
+    validate: schemaResolver(teamSettingsSchema, { sync: true }),
   });
 
   const handleSubmit = async (values: typeof form.values) => {

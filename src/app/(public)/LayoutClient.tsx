@@ -1,26 +1,22 @@
 "use client";
 import Footer from "@/components/landing/Footer";
+import { CTA_HREF, headerLinks, LOGIN_HREF } from "@/components/landing/links";
 import Logo from "@/components/Logo";
 import {
-  Anchor,
   AppShell,
   Box,
   Burger,
   Button,
   Container,
-  Group
+  Divider,
+  Group,
+  NavLink,
+  Stack,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-
-const links = [
-  { label: "Features", href: "/dashboard" },
-  { label: "News & Insights", href: "/team" },
-  { label: "Contact", href: "/admin/dashboard" },
-  { label: "Admin settings", href: "/admin" },
-];
 
 export default function LayoutClient({
   children,
@@ -38,7 +34,7 @@ export default function LayoutClient({
       header={{ height: 60 }}
       navbar={{
         width: 300,
-        breakpoint: "sm",
+        breakpoint: "md",
         collapsed: { desktop: true, mobile: !opened },
       }}
       padding="md"
@@ -52,86 +48,88 @@ export default function LayoutClient({
             justify="space-between"
             w="100%"
           >
-            <Group align="center" gap="md">
+            <Group align="center" gap="md" wrap="nowrap">
               <Burger
                 opened={opened}
                 onClick={toggle}
-                hiddenFrom="sm"
+                hiddenFrom="md"
                 size="sm"
+                aria-label="Toggle navigation"
               />
-              <Link href="/">
+              <Link href="/" aria-label="Teamlypro home">
                 <Logo />
               </Link>
-              <Box visibleFrom="sm">
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  c="inherit"
-                  component={Link}
-                  href="/"
-                >
-                  Features
-                </Button>
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  c="inherit"
-                  component={Link}
-                  href="/blog"
-                >
-                  News & Insights
-                </Button>
-                <Button
-                  variant="subtle"
-                  size="sm"
-                  c="inherit"
-                  component={Link}
-                  href="/contact"
-                >
-                  Contact
-                </Button>
-                {/* <Menu trigger="hover" position="bottom-start">
-                  <Menu.Target>
-                    <Button
-                      variant="subtle"
-                      size="sm"
-                      c="inherit"
-                      component={Link}
-                      href="/admin/dashboard"
-                    >
-                      Contact
-                    </Button>
-                  </Menu.Target>
-                  <Menu.Dropdown>
-                    <Menu.Item component={Link} href="/admin">
-                      Admin Settings
-                    </Menu.Item>
-                    <Menu.Item component={Link} href="/admin/dashboard">
-                      Admin Dashboard
-                    </Menu.Item>
-                  </Menu.Dropdown>
-                </Menu> */}
+              <Box visibleFrom="md" component="nav">
+                {headerLinks.map((link) => (
+                  <Button
+                    key={link.href}
+                    variant="subtle"
+                    size="sm"
+                    c="inherit"
+                    component={Link}
+                    href={link.href}
+                    onClick={close}
+                  >
+                    {link.label}
+                  </Button>
+                ))}
               </Box>
             </Group>
-            <Button component={Link} href="/login">
-              Login
-            </Button>
+            <Group gap="xs" wrap="nowrap">
+              <Button
+                component={Link}
+                href={LOGIN_HREF}
+                variant="subtle"
+                c="inherit"
+                visibleFrom="xs"
+              >
+                Log in
+              </Button>
+              <Button
+                component={Link}
+                href={CTA_HREF}
+                color="dark.9"
+                className="landing-cta"
+              >
+                Get started free
+              </Button>
+            </Group>
           </Group>
         </Container>
       </AppShell.Header>
       <AppShell.Navbar p="md">
-        <div className="grow flex flex-col gap-2">
-          {links.map((link) => (
-            <Anchor
+        <Stack gap={4}>
+          {headerLinks.map((link) => (
+            <NavLink
               key={link.href}
+              component={Link}
               href={link.href}
-              underline="never"
-              c="inherit"
-            >
-              {link.label}
-            </Anchor>
+              label={link.label}
+              onClick={close}
+              active={pathname === link.href}
+            />
           ))}
-        </div>
+        </Stack>
+        <Divider my="md" />
+        <Stack gap="xs">
+          <Button
+            component={Link}
+            href={CTA_HREF}
+            color="dark.9"
+            className="landing-cta"
+            fullWidth
+          >
+            Get started free
+          </Button>
+          <Button
+            component={Link}
+            href={LOGIN_HREF}
+            variant="default"
+            fullWidth
+          >
+            Log in
+          </Button>
+        </Stack>
       </AppShell.Navbar>
       <AppShell.Main p="0px" pt="60px">
         {children}

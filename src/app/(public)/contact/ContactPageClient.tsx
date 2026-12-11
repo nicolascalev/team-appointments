@@ -12,9 +12,8 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { useForm } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { showNotification } from "@mantine/notifications";
-import { zodResolver } from "mantine-form-zod-resolver";
 import { useState } from "react";
 
 function ContactPageClient() {
@@ -26,7 +25,7 @@ function ContactPageClient() {
       email: "",
       message: "",
     },
-    validate: zodResolver(contactFormSchema),
+    validate: schemaResolver(contactFormSchema, { sync: true }),
   });
 
   const handleSubmit = async (values: typeof form.values) => {

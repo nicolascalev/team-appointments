@@ -18,12 +18,27 @@ import { timeZones } from "@/lib/timezones";
 import { slugify } from "@/lib/utils";
 import PhotoInput from "./PhotoInput";
 import { useRouter } from "next/navigation";
-import type { Prisma } from "../../prisma/generated";
 import { IconInfoCircle } from "@tabler/icons-react";
+
+// Explicit, flat form values. Inferring them from Prisma.TeamCreateInput (which
+// includes nested relation inputs) makes Mantine 9's form path types blow up
+// and hangs the TypeScript compiler.
+type TeamFormValues = {
+  name: string;
+  category: string;
+  bio: string;
+  slug: string;
+  location: string;
+  contactEmail: string;
+  contactPhone: string;
+  timezone: string;
+  avatarUrl?: string;
+  avatar: File | null;
+};
 
 interface TeamFormProps {
   mode: "create" | "update";
-  initialValues?: Prisma.TeamCreateInput & { avatar?: File };
+  initialValues?: Omit<TeamFormValues, "avatar"> & { avatar?: File | null };
   onSuccess?: () => void;
 }
 
@@ -35,8 +50,10 @@ export default function TeamForm({
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  const form = useForm({
-    initialValues: initialValues || {
+  const form = useForm<TeamFormValues>({
+    initialValues: initialValues
+      ? { ...initialValues, avatar: initialValues.avatar ?? null }
+      : {
       name: "",
       category: "",
       bio: "",
@@ -45,7 +62,7 @@ export default function TeamForm({
       contactEmail: "",
       contactPhone: "",
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      avatar: null as File | null,
+      avatar: null,
     },
     validate: {
       name: (value) =>

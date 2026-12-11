@@ -1,5 +1,6 @@
 import axios from 'axios';
 import getEmailContent from './getEmailContent';
+import type { RenderedEmail } from './emails/layout';
 
 interface EmailRecipient {
   email: string;
@@ -14,21 +15,38 @@ interface BrevoEmailRequest {
   to: EmailRecipient[];
   subject: string;
   htmlContent: string;
+  textContent?: string;
+  replyTo?: EmailRecipient;
 }
 
 interface SendEmailOptions {
   to: EmailRecipient | EmailRecipient[];
   subject: string;
-  htmlBody: string;
+  /** Body HTML, wrapped in the Teamlypro email layout before sending. */
+  htmlBody?: string;
+  /** A complete HTML document (e.g. from src/lib/emails/templates), sent as is. */
+  html?: string;
+  /** Plain-text alternative. */
+  textContent?: string;
+  replyTo?: EmailRecipient;
   emailType?: 'transactional' | 'marketing';
   senderName?: string;
   senderEmail?: string;
 }
 
+interface SenderOptions {
+  senderName?: string;
+  senderEmail?: string;
+  replyTo?: EmailRecipient;
+}
+
 export async function sendEmail({
   to,
   subject,
-  htmlBody,
+  htmlBody = '',
+  html,
+  textContent,
+  replyTo,
   emailType = 'transactional',
   senderName = 'Teamlypro',
   senderEmail = 'notifications@teamlypro.com'
@@ -43,8 +61,8 @@ export async function sendEmail({
     // Ensure to is always an array
     const recipients = Array.isArray(to) ? to : [to];
 
-    // Generate the full HTML content using getEmailContent
-    const fullHtmlContent = getEmailContent(emailType, htmlBody);
+    // Use the complete document if given, otherwise wrap the body in the layout
+    const fullHtmlContent = html ?? getEmailContent(emailType, htmlBody);
 
     const emailData: BrevoEmailRequest = {
       sender: {
@@ -53,7 +71,9 @@ export async function sendEmail({
       },
       to: recipients,
       subject,
-      htmlContent: fullHtmlContent
+      htmlContent: fullHtmlContent,
+      ...(textContent ? { textContent } : {}),
+      ...(replyTo ? { replyTo } : {})
     };
 
     const response = await axios.post('https://api.brevo.com/v3/smtp/email', emailData, {
@@ -90,10 +110,7 @@ export async function sendTransactionalEmail(
   to: EmailRecipient | EmailRecipient[],
   subject: string,
   htmlBody: string,
-  options?: {
-    senderName?: string;
-    senderEmail?: string;
-  }
+  options?: SenderOptions
 ) {
   return sendEmail({
     to,
@@ -109,16 +126,29 @@ export async function sendMarketingEmail(
   to: EmailRecipient | EmailRecipient[],
   subject: string,
   htmlBody: string,
-  options?: {
-    senderName?: string;
-    senderEmail?: string;
-  }
+  options?: SenderOptions
 ) {
   return sendEmail({
     to,
     subject,
     htmlBody,
     emailType: 'marketing',
+    ...options
+  });
+}
+
+// Send a rendered template from src/lib/emails/templates ({ subject, html, text })
+export async function sendTemplateEmail(
+  to: EmailRecipient | EmailRecipient[],
+  email: RenderedEmail,
+  options?: SenderOptions
+) {
+  return sendEmail({
+    to,
+    subject: email.subject,
+    html: email.html,
+    textContent: email.text,
+    emailType: 'transactional',
     ...options
   });
 }

@@ -19,7 +19,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
@@ -70,21 +70,21 @@ export default function LoginPage() {
       email: "",
       password: "",
     },
-    validate: zodResolver(loginSchema),
+    validate: schemaResolver(loginSchema, { sync: true }),
   });
 
   const requestResetForm = useForm<RequestResetForm>({
     initialValues: {
       email: "",
     },
-    validate: zodResolver(requestResetSchema),
+    validate: schemaResolver(requestResetSchema, { sync: true }),
   });
 
   const verifyCodeForm = useForm<VerifyCodeForm>({
     initialValues: {
       code: "",
     },
-    validate: zodResolver(verifyCodeSchema),
+    validate: schemaResolver(verifyCodeSchema, { sync: true }),
   });
 
   const resetPasswordForm = useForm<ResetPasswordForm>({
@@ -92,7 +92,7 @@ export default function LoginPage() {
       newPassword: "",
       confirmPassword: "",
     },
-    validate: zodResolver(resetPasswordSchema),
+    validate: schemaResolver(resetPasswordSchema, { sync: true }),
   });
 
   // Handle resend cooldown timer

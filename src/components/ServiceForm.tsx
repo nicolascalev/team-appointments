@@ -10,7 +10,7 @@ import {
   TextInput,
   Textarea,
 } from "@mantine/core";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import MembersToggle from "./MembersToggle";
 import { z } from "zod";
 
@@ -43,7 +43,7 @@ export default function ServiceForm({
       isActive: defaultValues?.isActive ?? true,
       teamMembers: defaultValues?.teamMembers?.map((m) => m.id) || [],
     },
-    validate: zodResolver(createServiceSchema),
+    validate: schemaResolver(createServiceSchema, { sync: true }),
   });
 
   const schedulableMembers = team.members.filter(

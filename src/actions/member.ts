@@ -6,7 +6,8 @@ import { tryCatch } from "@/lib/try-catch";
 import { Service, Team, TeamRole, User } from "../../prisma/generated";
 import { AvailabilityInput, BlockOff } from "@/lib/types";
 import { revalidatePath } from "next/cache";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import { memberSettingsUpdatedEmail } from "@/lib/emails/templates";
 
 export async function getTeamMember(teamMemberId: string) {
   const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
@@ -185,7 +186,12 @@ export async function updateTeamMember(
 
   if (updatedMemberUser) {
     try {
-      await notifyMemberUpdate(updatedMemberUser, updatedTeamMember?.team);
+      await notifyMemberUpdate(updatedMemberUser, updatedTeamMember?.team, {
+        role: data.role,
+        isActive: data.isActive,
+        isSchedulable: data.isSchedulable,
+        services: data.services.map((service) => service.name),
+      });
     } catch (error) {
       console.error("Error sending notification to member", error);
     }
@@ -245,11 +251,23 @@ export async function updateMemberBio(teamMemberId: string, bio: string) {
   return { data: updatedTeamMember, error: null };
 }
 
-async function notifyMemberUpdate(user: User, team: Team) {
-  await sendTransactionalEmail(
+async function notifyMemberUpdate(
+  user: User,
+  team: Team,
+  settings?: {
+    role: TeamRole;
+    isActive: boolean;
+    isSchedulable: boolean;
+    services: string[];
+  }
+) {
+  await sendTemplateEmail(
     { email: user.email, name: user.name || "Member" },
-    "Your team member settings have been updated",
-    `<p>Your team member settings have been updated for the team ${team.name}. You can view your updated settings <a href="${process.env.NEXT_PUBLIC_URL}/team">here</a>. Make sure to select the correct team</p>`,
+    memberSettingsUpdatedEmail({
+      memberName: user.name,
+      teamName: team.name,
+      ...settings,
+    }),
     {
       senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",

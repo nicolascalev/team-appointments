@@ -130,7 +130,7 @@ function TeamPanel({
           </Badge>
         </Group>
       </Button>
-      <Collapse in={opened}>
+      <Collapse expanded={opened}>
         <Stack gap="sm" pt="sm">
           {/* Appointments Section */}
           {appointments.length > 0 && (
