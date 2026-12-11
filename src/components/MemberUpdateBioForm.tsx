@@ -2,7 +2,7 @@
 
 import { Button, Group, Textarea } from "@mantine/core";
 import { TeamMember } from "../../prisma/generated";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { useEffect, useState } from "react";
 import { updateMemberBio } from "@/actions/member";
@@ -17,7 +17,7 @@ function MemberUpdateBioForm({ member }: { member: TeamMember }) {
     initialValues: {
       bio: member.bio || "",
     },
-    validate: zodResolver(memberBioSchema),
+    validate: schemaResolver(memberBioSchema, { sync: true }),
   });
 
   // Update form values when member prop changes

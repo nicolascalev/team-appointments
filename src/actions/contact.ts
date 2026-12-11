@@ -1,6 +1,7 @@
 "use server";
 
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import { contactFormSubmissionEmail } from "@/lib/emails/templates";
 import { contactFormSchema } from "@/lib/validation-schemas";
 import { z } from "zod";
 export async function submitContactForm(
@@ -9,36 +10,23 @@ export async function submitContactForm(
   // Validate the data
   const validatedData = contactFormSchema.parse(data);
 
-  // Create the email content
-  const htmlBody = `
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-      <h2 style="color: #333;">New Contact Form Submission</h2>
-      
-      <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0;">
-        <h3 style="color: #555; margin-top: 0;">Contact Details</h3>
-        <p><strong>Name:</strong> ${validatedData.name}</p>
-        <p><strong>Email:</strong> ${validatedData.email}</p>
-      </div>
-      
-      <div style="background-color: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0;">
-        <h3 style="color: #555; margin-top: 0;">Message</h3>
-        <p style="white-space: pre-wrap; line-height: 1.6;">${validatedData.message}</p>
-      </div>
-      
-      <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; color: #666; font-size: 14px;">
-        <p>This message was sent from the Teamlypro contact form.</p>
-      </div>
-    </div>
-  `;
-
-  // Send the email
-  const emailResult = await sendTransactionalEmail(
+  // Send the email (reply-to is the sender, so support can just hit reply)
+  const emailResult = await sendTemplateEmail(
     {
       email: "nicolascalevg@gmail.com",
       name: "Teamlypro Support",
     },
-    `New Contact Form Submission from ${validatedData.name}`,
-    htmlBody
+    contactFormSubmissionEmail({
+      name: validatedData.name,
+      email: validatedData.email,
+      message: validatedData.message,
+      submittedAt: new Date(),
+    }),
+    {
+      senderName: "Teamlypro",
+      senderEmail: "notifications@teamlypro.com",
+      replyTo: { email: validatedData.email, name: validatedData.name },
+    }
   );
 
   if (!emailResult.success) {

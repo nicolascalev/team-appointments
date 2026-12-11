@@ -161,7 +161,7 @@ function BookServiceClient({
       >
         Back
       </Button>
-      <Grid gutter={{ base: "md", md: "xl" }}>
+      <Grid gap={{ base: "md", md: "xl" }}>
         <GridCol
           span={{ base: 0, md: 4 }}
           display={{ base: "none", md: "block" }}

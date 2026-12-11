@@ -9,7 +9,8 @@ import { createTeamSchema, teamSettingsSchema } from "@/lib/validation-schemas";
 import { revalidatePath } from "next/cache";
 import { Team, TeamRole, User, type Prisma } from "../../prisma/generated";
 import { getDurationInMinutes } from "@/lib/utils";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import { teamInviteEmail } from "@/lib/emails/templates";
 
 export async function createTeam(
   data: Prisma.TeamCreateInput & { avatar?: File }
@@ -305,7 +306,7 @@ export async function sendTeamInvites(emails: string[]): Promise<{
     const existingUser = userMap.get(email);
     return {
       email,
-      name: existingUser?.name || "New Team Member",
+      name: existingUser?.name ?? null,
     };
   });
 
@@ -592,16 +593,24 @@ async function notifyTeamInvite({
   invitees: { email: string; name: string | null }[];
   team: Team;
 }) {
+  const inviterName = inviter.name || `An admin of ${team.name}`;
   for (const invitee of invitees) {
-    await sendTransactionalEmail(
+    await sendTemplateEmail(
       {
         email: invitee.email,
-        name: invitee.name || "New Team Member",
+        ...(invitee.name ? { name: invitee.name } : {}),
       },
-      `You have been invited by ${inviter.name || team.name || "User"} to join ${team.name}`,
-      `<p>You have been invited by ${inviter.name || team.name || "User"} to join ${team.name}. You can accept the invite <a href="${process.env.NEXT_PUBLIC_URL}/team">here</a>. And scroll down to team invites to accept.</p>`,
+      teamInviteEmail({
+        inviterName,
+        teamName: team.name,
+        inviteeEmail: invitee.email,
+        inviteeName: invitee.name,
+        expiresInDays: 7,
+      }),
       {
-        senderName: inviter.name || "User" + " on Teamlypro",
+        senderName: inviter.name
+          ? `${inviter.name} via Teamlypro`
+          : "Teamlypro",
         senderEmail: "notifications@teamlypro.com",
       }
     );

@@ -29,7 +29,7 @@ async function CategoryDirectoryPage({ params }: { params: { slug: string } }) {
       <Title order={2} fw={500} mb="xl">
         Category: <span className="capitalize">{slug}</span>
       </Title>
-      <Grid gutter="md">
+      <Grid gap="md">
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {categoryPosts.map((post: any) => (
           <BlogCard key={post.id} post={post} />

@@ -3,7 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { tryCatch } from "@/lib/try-catch";
 import { validateSlotAvailability } from "./slots";
 import moment from "moment";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import {
+  bookingConfirmationEmail,
+  newAppointmentForStaffEmail,
+  newBookingForAdminEmail,
+  toAppointmentEmailData,
+} from "@/lib/emails/templates";
 import { AppointmentFull } from "@/lib/types";
 import { TeamRole } from "../../prisma/generated";
 
@@ -191,44 +197,28 @@ export async function createBooking(data: {
 }
 
 async function notifyClientBooking(booking: AppointmentFull) {
-  const formattedDate = moment(booking.start).format("MMMM Do YYYY, h:mm a");
-  const formattedEndTime = moment(booking.end).format("h:mm a");
-  
-  await sendTransactionalEmail(
+  // The booking is loaded without team settings; fetch the cancellation policy
+  const { data: settings } = await tryCatch(
+    prisma.teamSettings.findUnique({
+      where: { teamId: booking.teamId },
+      select: { cancellationPolicy: true },
+    })
+  );
+
+  await sendTemplateEmail(
     {
       email: booking.clientEmail,
       name: booking.clientName,
     },
-    `Your booking for ${booking.service.name} has been confirmed`,
-    `
-      <div>
-        <h2>Booking Confirmation</h2>
-        <p>Thank you for booking with <strong>${booking.team.name}</strong>! Your appointment has been confirmed.</p>
-        
-        <h3>Appointment Details:</h3>
-        <ul>
-          <li><strong>Service:</strong> ${booking.service.name}</li>
-          <li><strong>Date & Time:</strong> ${formattedDate} - ${formattedEndTime}</li>
-          <li><strong>Duration:</strong> ${booking.service.duration} minutes</li>
-          <li><strong>Assigned to:</strong> ${booking.teamMember.user.name}</li>
-          ${booking.service.price ? `<li><strong>Price:</strong> $${booking.service.price} ${booking.service.currencyCode || 'USD'}</li>` : ''}
-          ${booking.notes ? `<li><strong>Notes:</strong> ${booking.notes}</li>` : ''}
-        </ul>
-        
-        <p><strong>What's next?</strong></p>
-        <ul>
-          <li>Please arrive a few minutes early</li>
-          <li>If you need to reschedule or cancel, please contact us as soon as possible</li>
-        </ul>
-        
-        <p>You can view your booking details <a href="${process.env.NEXT_PUBLIC_URL}/confirmation/${booking.id}">here</a>.</p>
-        
-        <p>We look forward to seeing you!</p>
-        <p><strong>${booking.team.name}</strong></p>
-      </div>
-    `,
+    bookingConfirmationEmail(
+      toAppointmentEmailData(booking, {
+        cancellationPolicy: settings?.cancellationPolicy,
+      })
+    ),
     {
-      senderName: "Teamlypro",
+      senderName: booking.team.name
+        ? `${booking.team.name} via Teamlypro`
+        : "Teamlypro",
       senderEmail: "notifications@teamlypro.com",
     }
   );
@@ -269,33 +259,12 @@ async function notifyTeamAdminsAndMember(booking: AppointmentFull) {
 }
 
 async function notifyTeamAdmin(booking: AppointmentFull, admin: { email: string; name: string | null }) {
-  const formattedDate = moment(booking.start).format("MMMM Do YYYY, h:mm a");
-  const formattedEndTime = moment(booking.end).format("h:mm a");
-  
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: admin.email,
       name: admin.name || "Admin",
     },
-    `New booking for ${booking.team.name}`,
-    `
-      <div>
-        <h2>New Booking Notification</h2>
-        <p>A new appointment has been booked for <strong>${booking.team.name}</strong>.</p>
-        
-        <h3>Booking Details:</h3>
-        <ul>
-          <li><strong>Service:</strong> ${booking.service.name}</li>
-          <li><strong>Client:</strong> ${booking.clientName} (${booking.clientEmail})</li>
-          <li><strong>Date & Time:</strong> ${formattedDate} - ${formattedEndTime}</li>
-          <li><strong>Assigned to:</strong> ${booking.teamMember.user.name}</li>
-          <li><strong>Duration:</strong> ${booking.service.duration} minutes</li>
-          ${booking.service.price ? `<li><strong>Price:</strong> $${booking.service.price} ${booking.service.currencyCode || 'USD'}</li>` : ''}
-        </ul>
-        
-        <p>You can manage this booking in your admin dashboard.</p>
-      </div>
-    `,
+    newBookingForAdminEmail(toAppointmentEmailData(booking), admin.name),
     {
       senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",
@@ -304,33 +273,12 @@ async function notifyTeamAdmin(booking: AppointmentFull, admin: { email: string;
 }
 
 async function notifyTeamMember(booking: AppointmentFull, member: { email: string; name: string | null }) {
-  const formattedDate = moment(booking.start).format("MMMM Do YYYY, h:mm a");
-  const formattedEndTime = moment(booking.end).format("h:mm a");
-  
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: member.email,
       name: member.name || "Team Member",
     },
-    `New appointment assigned to you`,
-    `
-      <div>
-        <h2>New Appointment Assignment</h2>
-        <p>You have been assigned a new appointment for <strong>${booking.team.name}</strong>.</p>
-        
-        <h3>Appointment Details:</h3>
-        <ul>
-          <li><strong>Service:</strong> ${booking.service.name}</li>
-          <li><strong>Client:</strong> ${booking.clientName} (${booking.clientEmail})</li>
-          <li><strong>Date & Time:</strong> ${formattedDate} - ${formattedEndTime}</li>
-          <li><strong>Duration:</strong> ${booking.service.duration} minutes</li>
-          ${booking.service.price ? `<li><strong>Price:</strong> $${booking.service.price} ${booking.service.currencyCode || 'USD'}</li>` : ''}
-          ${booking.notes ? `<li><strong>Notes:</strong> ${booking.notes}</li>` : ''}
-        </ul>
-        
-        <p>Please prepare for this appointment and ensure you're available at the scheduled time.</p>
-      </div>
-    `,
+    newAppointmentForStaffEmail(toAppointmentEmailData(booking), member.name),
     {
       senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",

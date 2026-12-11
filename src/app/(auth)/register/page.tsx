@@ -12,7 +12,7 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { notifications } from "@mantine/notifications";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -43,7 +43,7 @@ export default function RegisterPage() {
       password: "",
       confirmPassword: "",
     },
-    validate: zodResolver(registerSchema),
+    validate: schemaResolver(registerSchema, { sync: true }),
   });
 
   const handleSubmit = async (values: RegisterForm) => {

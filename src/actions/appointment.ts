@@ -6,7 +6,13 @@ import { tryCatch } from "@/lib/try-catch";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "./auth";
 import moment from "moment";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import {
+  appointmentCancelledForAdminEmail,
+  appointmentCancelledForStaffEmail,
+  bookingCancelledForClientEmail,
+  toAppointmentEmailData,
+} from "@/lib/emails/templates";
 import { AppointmentFull } from "@/lib/types";
 
 export async function getAppointment(appointmentId: string) {
@@ -79,6 +85,16 @@ export async function cancelAppointment(appointmentId: string) {
   } catch (notificationError) {
     console.error(
       "Error sending cancellation notifications",
+      notificationError
+    );
+  }
+
+  // Confirm the cancellation to the client
+  try {
+    await notifyClientAboutCancellation(appointmentData as AppointmentFull);
+  } catch (notificationError) {
+    console.error(
+      "Error sending cancellation confirmation to client",
       notificationError
     );
   }
@@ -394,33 +410,12 @@ async function notifyAdminAboutCancellation(
   booking: AppointmentFull,
   admin: { email: string; name: string | null }
 ) {
-  const formattedDate = moment(booking.start).format("MMMM Do YYYY, h:mm a");
-  const formattedEndTime = moment(booking.end).format("h:mm a");
-
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: admin.email,
       name: admin.name || "Admin",
     },
-    `Appointment cancelled for ${booking.team.name}`,
-    `
-      <div>
-        <h2>Appointment Cancellation</h2>
-        <p>A scheduled appointment for <strong>${booking.team.name}</strong> has been cancelled by the client.</p>
-        
-        <h3>Cancelled Appointment Details:</h3>
-        <ul>
-          <li><strong>Service:</strong> ${booking.service.name}</li>
-          <li><strong>Client:</strong> ${booking.clientName} (${booking.clientEmail})</li>
-          <li><strong>Date & Time:</strong> ${formattedDate} - ${formattedEndTime}</li>
-          <li><strong>Assigned to:</strong> ${booking.teamMember.user.name}</li>
-          <li><strong>Duration:</strong> ${booking.service.duration} minutes</li>
-          ${booking.service.price ? `<li><strong>Price:</strong> $${booking.service.price} ${booking.service.currencyCode || "USD"}</li>` : ""}
-        </ul>
-        
-        <p>This time slot is now available for booking.</p>
-      </div>
-    `,
+    appointmentCancelledForAdminEmail(toAppointmentEmailData(booking), admin.name),
     {
       senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",
@@ -432,35 +427,28 @@ async function notifyTeamMemberAboutCancellation(
   booking: AppointmentFull,
   member: { email: string; name: string | null }
 ) {
-  const formattedDate = moment(booking.start).format("MMMM Do YYYY, h:mm a");
-  const formattedEndTime = moment(booking.end).format("h:mm a");
-
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: member.email,
       name: member.name || "Team Member",
     },
-    `Your appointment has been cancelled`,
-    `
-      <div>
-        <h2>Appointment Cancelled</h2>
-        <p>Your scheduled appointment for <strong>${booking.team.name}</strong> has been cancelled by the client.</p>
-        
-        <h3>Cancelled Appointment Details:</h3>
-        <ul>
-          <li><strong>Service:</strong> ${booking.service.name}</li>
-          <li><strong>Client:</strong> ${booking.clientName} (${booking.clientEmail})</li>
-          <li><strong>Date & Time:</strong> ${formattedDate} - ${formattedEndTime}</li>
-          <li><strong>Duration:</strong> ${booking.service.duration} minutes</li>
-          ${booking.service.price ? `<li><strong>Price:</strong> $${booking.service.price} ${booking.service.currencyCode || "USD"}</li>` : ""}
-          ${booking.notes ? `<li><strong>Notes:</strong> ${booking.notes}</li>` : ""}
-        </ul>
-        
-        <p>This time slot is now available for other bookings.</p>
-      </div>
-    `,
+    appointmentCancelledForStaffEmail(toAppointmentEmailData(booking), member.name),
     {
       senderName: "Teamlypro",
+      senderEmail: "notifications@teamlypro.com",
+    }
+  );
+}
+
+async function notifyClientAboutCancellation(booking: AppointmentFull) {
+  await sendTemplateEmail(
+    {
+      email: booking.clientEmail,
+      name: booking.clientName,
+    },
+    bookingCancelledForClientEmail(toAppointmentEmailData(booking)),
+    {
+      senderName: `${booking.team.name} via Teamlypro`,
       senderEmail: "notifications@teamlypro.com",
     }
   );

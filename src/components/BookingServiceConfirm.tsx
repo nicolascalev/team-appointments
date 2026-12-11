@@ -15,7 +15,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useForm, zodResolver } from "@mantine/form";
+import { schemaResolver, useForm } from "@mantine/form";
 import { showNotification } from "@mantine/notifications";
 import { IconChevronRight } from "@tabler/icons-react";
 import moment from "moment";
@@ -40,7 +40,7 @@ function BookingServiceConfirm({
       name: "",
       email: "",
     },
-    validate: zodResolver(bookingSchema.pick({ name: true, email: true })),
+    validate: schemaResolver(bookingSchema.pick({ name: true, email: true }), { sync: true }),
   });
 
   const handleSubmit = async (values: typeof form.values) => {

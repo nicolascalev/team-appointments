@@ -50,6 +50,7 @@ function extractTextFromRichText(content: unknown): string {
   }
   if (content && typeof content === "object") {
     const contentObj = content as Record<string, unknown>;
+    if (contentObj.root) return extractTextFromRichText(contentObj.root);
     if (contentObj.text) return String(contentObj.text);
     if (contentObj.children)
       return extractTextFromRichText(contentObj.children);
@@ -317,7 +318,7 @@ async function SingleBlogPage({ params }: { params: { slug: string } }) {
             <Title order={2} fw={500} my="xl">
               Related articles
             </Title>
-            <Grid gutter="md">
+            <Grid gap="md">
               {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
               {post.relatedPosts.map((relatedPost: any) => (
                 <BlogCard

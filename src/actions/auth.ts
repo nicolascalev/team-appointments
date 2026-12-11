@@ -1,5 +1,6 @@
 "use server";
 
+import { unstable_rethrow } from "next/navigation";
 import { cookies } from "next/headers";
 import { sign, verify } from "jsonwebtoken";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,11 @@ import {
   verifyResetCodeSchema,
   resetPasswordWithCodeSchema,
 } from "@/lib/validation-schemas";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import {
+  passwordResetCodeEmail,
+  passwordResetSuccessEmail,
+} from "@/lib/emails/templates";
 
 type LoginInput = {
   email: string;
@@ -154,6 +159,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
     return user;
   } catch (error) {
+    // Let Next.js handle its own control-flow errors (e.g. the dynamic-rendering
+    // signal thrown by cookies() during prerendering) instead of swallowing them.
+    unstable_rethrow(error);
     console.error("Error getting current user:", error);
     return null;
   }
@@ -248,28 +256,17 @@ export async function requestPasswordReset(email: string) {
 
   // Send email with code
   try {
-    await sendTransactionalEmail(
+    await sendTemplateEmail(
       {
         email: user.email,
         name: user.name || "User",
       },
-      "Reset your password - Teamlypro",
-      `
-        <div>
-          <h2>Password Reset Code</h2>
-          <p>You requested to reset your password for your Teamlypro account.</p>
-          
-          <p><strong>Your reset code is:</strong></p>
-          <div style="background-color: #f4f4f4; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0;">
-            <h1 style="font-size: 32px; letter-spacing: 8px; margin: 0; color: #333;">${resetCode}</h1>
-          </div>
-          
-          <p>This code will expire in 24 hours.</p>
-          <p>If you didn't request this password reset, you can safely ignore this email.</p>
-          
-          <p><strong>Teamlypro Security Team</strong></p>
-        </div>
-      `,
+      passwordResetCodeEmail({
+        name: user.name,
+        email: user.email,
+        code: resetCode,
+        expiresInHours: 24,
+      }),
       {
         senderName: "Teamlypro",
         senderEmail: "notifications@teamlypro.com",
@@ -387,28 +384,16 @@ export async function resetPasswordWithCode(
 
   // Send notification email
   try {
-    await sendTransactionalEmail(
+    await sendTemplateEmail(
       {
         email: passwordReset.user.email,
         name: passwordReset.user.name || "User",
       },
-      "Your password has been reset - Teamlypro",
-      `
-        <div>
-          <h2>Password Reset Successful</h2>
-          <p>Your password for your Teamlypro account has been successfully reset.</p>
-          
-          <p><strong>Security Information:</strong></p>
-          <ul>
-            <li>If you did not make this change, please contact support immediately</li>
-            <li>If you made this change, you can safely ignore this email</li>
-          </ul>
-          
-          <p>Date: ${new Date().toLocaleDateString()}</p>
-          
-          <p><strong>Teamlypro Security Team</strong></p>
-        </div>
-      `,
+      passwordResetSuccessEmail({
+        name: passwordReset.user.name,
+        email: passwordReset.user.email,
+        changedAt: new Date(),
+      }),
       {
         senderName: "Teamlypro",
         senderEmail: "notifications@teamlypro.com",

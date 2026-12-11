@@ -23,7 +23,7 @@ async function NotFound() {
         The article you are looking for does not exist. Here are some recent
         articles you might like:
       </Text>
-      <Grid gutter="md">
+      <Grid gap="md">
         {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
         {latestPosts.map((post: any) => (
           <BlogCard key={post.id} post={post} />

@@ -6,7 +6,11 @@ import { revalidatePath } from "next/cache";
 import { uploadFiles } from "@/lib/file-uploads";
 import { updateUserProfileSchema, resetPasswordSchema } from "@/lib/validation-schemas";
 import { TeamRole, User, Team } from "../../prisma/generated";
-import { sendTransactionalEmail } from "@/lib/sendEmail";
+import { sendTemplateEmail } from "@/lib/sendEmail";
+import {
+  newMemberJoinedEmail,
+  passwordChangedEmail,
+} from "@/lib/emails/templates";
 import bcrypt from "bcryptjs";
 
 export async function getUserTeamPageData() {
@@ -227,7 +231,8 @@ export async function acceptInvite(inviteId: string) {
     await notifyTeamAdmins(
       teamAdmins.map((admin) => admin.user),
       invite.team,
-      user
+      user,
+      invite.role
     );
   } catch (error) {
     console.error("Error sending notification to team admins", error);
@@ -444,10 +449,15 @@ export async function resetPassword(data: {
   return { data: updatedUser, error: null };
 }
 
-async function notifyTeamAdmins(admins: User[], team: Team, user: User) {
+async function notifyTeamAdmins(
+  admins: User[],
+  team: Team,
+  user: User,
+  role?: TeamRole
+) {
   // Send notifications to all team admins
   const notificationPromises = admins.map((admin) =>
-    notifyTeamAdminNewMember(admin, team, user)
+    notifyTeamAdminNewMember(admin, team, user, role)
   );
 
   await Promise.allSettled(notificationPromises);
@@ -456,59 +466,41 @@ async function notifyTeamAdmins(admins: User[], team: Team, user: User) {
 async function notifyTeamAdminNewMember(
   admin: User,
   team: Team,
-  newMember: User
+  newMember: User,
+  role?: TeamRole
 ) {
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: admin.email,
       name: admin.name || "Admin",
     },
-    `New team member joined ${team.name}`,
-    `
-      <div>
-        <h2>New Team Member</h2>
-        <p><strong>${newMember.name || newMember.email}</strong> has joined your team <strong>${team.name}</strong>.</p>
-        
-        <h3>Member Details:</h3>
-        <ul>
-          <li><strong>Name:</strong> ${newMember.name || "Not provided"}</li>
-          <li><strong>Email:</strong> ${newMember.email}</li>
-          <li><strong>Joined:</strong> ${new Date().toLocaleDateString()}</li>
-        </ul>
-        
-        <p>You can manage team members in your admin dashboard.</p>
-      </div>
-    `,
+    newMemberJoinedEmail({
+      adminName: admin.name,
+      teamName: team.name,
+      memberName: newMember.name,
+      memberEmail: newMember.email,
+      role,
+      joinedAt: new Date(),
+      timezone: team.timezone,
+    }),
     {
-      senderName: newMember.name || "User" + " on Teamlypro",
+      senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",
     }
   );
 }
 
 export async function notifyPasswordUpdate(user: User) {
-  await sendTransactionalEmail(
+  await sendTemplateEmail(
     {
       email: user.email,
       name: user.name || "User",
     },
-    "Your password has been updated",
-    `
-      <div>
-        <h2>Password Updated</h2>
-        <p>Your password for your Teamlypro account has been successfully updated.</p>
-        
-        <p><strong>Security Information:</strong></p>
-        <ul>
-          <li>If you did not make this change, please contact support immediately</li>
-          <li>If you made this change, you can safely ignore this email</li>
-        </ul>
-        
-        <p>Date: ${new Date().toLocaleDateString()}</p>
-        
-        <p><strong>Teamlypro Security Team</strong></p>
-      </div>
-    `,
+    passwordChangedEmail({
+      name: user.name,
+      email: user.email,
+      changedAt: new Date(),
+    }),
     {
       senderName: "Teamlypro",
       senderEmail: "notifications@teamlypro.com",

@@ -1,4 +1,5 @@
 import BlogCard from "@/components/BlogCard";
+import BlogPagination from "@/components/BlogPagination";
 import { cmsFetcher } from "@/lib/fetchers";
 import { getCmsImageUrl } from "@/lib/utils";
 import {
@@ -16,7 +17,7 @@ import {
 } from "@mantine/core";
 import moment from "moment";
 
-// TODO: use swr and add proper skeleton and pagination
+const LATEST_PAGE_SIZE = 9;
 
 async function getFeaturedPosts() {
   const response = await cmsFetcher(`/api/posts`, {
@@ -32,20 +33,40 @@ async function getFeaturedPosts() {
   return response.docs;
 }
 
-async function getLatestPosts() {
+async function getLatestPosts(page: number) {
+  // Payload paginates natively: `limit` + `page` in, `docs`, `page` and
+  // `totalPages` out. Requesting a page past the end returns empty `docs`.
   const response = await cmsFetcher(`/api/posts`, {
     depth: "1",
-    limit: "10",
+    limit: String(LATEST_PAGE_SIZE),
+    page: String(page),
     sort: "-createdAt",
   });
-  return response.docs;
+  return {
+    docs: response.docs,
+    page: response.page as number,
+    totalPages: response.totalPages as number,
+  };
 }
 
-async function BlogPage() {
-  const posts = await getFeaturedPosts();
+function parsePage(value: string | string[] | undefined) {
+  const page = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
+
+async function BlogPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string | string[] }>;
+}) {
+  const requestedPage = parsePage((await searchParams).page);
+  const [posts, latest] = await Promise.all([
+    getFeaturedPosts(),
+    getLatestPosts(requestedPage),
+  ]);
   const firstFeaturedPost = posts[0];
   const restFeaturedPosts = posts.slice(1);
-  const latestPosts = await getLatestPosts();
+  const latestPosts = latest.docs;
 
   return (
     <div>
@@ -56,7 +77,7 @@ async function BlogPage() {
         <Text mb="xl">
           Read the latest product updates, company news, and industry insight.
         </Text>
-        <Grid gutter="md">
+        <Grid gap="md">
           <GridCol span={{ base: 12, md: 8 }}>
             {firstFeaturedPost && (
               <Anchor
@@ -113,16 +134,27 @@ async function BlogPage() {
           </GridCol>
         </Grid>
       </Container>
-      <Container size="xl" py={{ base: "4rem", sm: "6rem" }}>
+      <Container size="xl" py={{ base: "4rem", sm: "6rem" }} id="latest">
         <Title order={2} fw={500} mb="xl">
           Latest articles
         </Title>
-        <Grid gutter="md">
-          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-          {latestPosts.map((post: any) => (
-            <BlogCard key={post.id} post={post} />
-          ))}
-        </Grid>
+        {latestPosts.length > 0 ? (
+          <Grid gap="md">
+            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+            {latestPosts.map((post: any) => (
+              <BlogCard key={post.id} post={post} />
+            ))}
+          </Grid>
+        ) : (
+          <Text c="dimmed">
+            There are no articles on this page.{" "}
+            <Anchor href="/blog#latest">Back to the latest articles</Anchor>
+          </Text>
+        )}
+        <BlogPagination
+          total={latest.totalPages}
+          value={Math.min(requestedPage, Math.max(latest.totalPages, 1))}
+        />
       </Container>
     </div>
   );
