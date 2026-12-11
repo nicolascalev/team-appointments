@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/app/api/crons/update-appointments/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "update-appointments": {
+      "schedule": "0 * * * *",
+      "timezone": "UTC",
+      "function": "api/crons/update-appointments"
+    }
+  }
+}

@@ -1,10 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  CLOUD_EVENT_TYPE_HEADER,
+  parseScheduleEvent,
+  ScheduleEventParseError,
+} from "@vercel/schedules";
 import { prisma } from "@/lib/prisma";
 import { AppointmentStatus } from "../../../../../prisma/generated";
 import { tryCatch } from "@/lib/try-catch";
 
+/**
+ * Marks appointments that have already ended as COMPLETED.
+ *
+ * In production this runs on Vercel Schedules (see the "update-appointments"
+ * schedule in vercel.json). The schedule/v1beta trigger makes this function
+ * private: only Vercel's scheduler can call it.
+ *
+ * For local development or a manual run you can still call it with the
+ * CRON_TOKEN, either as `Authorization: Bearer <token>` or as
+ * `{"token": "<token>"}` in the JSON body.
+ */
 export async function POST(request: NextRequest) {
-  // Check if CRON_TOKEN is configured
+  if (request.headers.has(CLOUD_EVENT_TYPE_HEADER)) {
+    try {
+      const metadata = await parseScheduleEvent(request);
+      console.log(
+        `[cron] ${metadata.name} run ${metadata.executionId} (scheduled ${metadata.scheduledAt})`
+      );
+    } catch (error) {
+      if (error instanceof ScheduleEventParseError) {
+        return NextResponse.json({ error: error.message }, { status: 400 });
+      }
+      throw error;
+    }
+    return completeEndedAppointments();
+  }
+
   const cronToken = process.env.CRON_TOKEN;
   if (!cronToken) {
     return NextResponse.json(
@@ -13,11 +43,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Get token from request body
-  const body = await request.json();
-  const providedToken = body?.token;
+  const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const body = bearer ? null : await request.json().catch(() => null);
+  const providedToken = bearer || body?.token;
 
-  // Validate token
   if (!providedToken || providedToken !== cronToken) {
     return NextResponse.json(
       { error: "Invalid or missing token" },
@@ -25,38 +54,32 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Calculate time range: last 24 hours
-  const now = new Date();
-  const twentyFourHoursAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  return completeEndedAppointments();
+}
 
-  // Update appointments that ended within the last 24 hours to COMPLETED status
-  const updateAppointmentsResult = await tryCatch(
+async function completeEndedAppointments() {
+  // No lower bound: if a run is ever missed (scheduled runs are not retried),
+  // the next one still catches up on everything that ended since.
+  const result = await tryCatch(
     prisma.appointment.updateMany({
       where: {
-        end: {
-          gte: twentyFourHoursAgo, // Within last 24 hours
-          lte: now, // And have ended
-        },
+        end: { lte: new Date() },
         status: {
-          notIn: [AppointmentStatus.COMPLETED, AppointmentStatus.CANCELLED], // Only update if not already completed
+          in: [AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED],
         },
       },
-      data: {
-        status: AppointmentStatus.COMPLETED,
-      },
+      data: { status: AppointmentStatus.COMPLETED },
     })
   );
 
-  if (updateAppointmentsResult.error) {
-    return NextResponse.json(
-      { error: updateAppointmentsResult.error.message },
-      { status: 500 }
-    );
+  if (result.error) {
+    console.error("[cron] update-appointments failed:", result.error);
+    return NextResponse.json({ error: result.error.message }, { status: 500 });
   }
 
   return NextResponse.json({
     success: true,
-    message: `Successfully updated ${updateAppointmentsResult.data.count} appointment(s) to COMPLETED status`,
-    count: updateAppointmentsResult.data.count,
+    message: `Successfully updated ${result.data.count} appointment(s) to COMPLETED status`,
+    count: result.data.count,
   });
 }
