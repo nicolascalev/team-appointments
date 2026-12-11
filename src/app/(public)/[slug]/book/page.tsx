@@ -1,6 +1,7 @@
 import { getServiceBookingPageData } from "@/actions/booking";
 import { notFound, redirect } from "next/navigation";
 import BookServiceClient from "./client";
+import { minBookableDateKey } from "@/lib/timezone";
 
 type Params = { slug: string };
 type SearchParams = { [key: string]: string | string[] | undefined };
@@ -30,5 +31,12 @@ export default async function BookPage({
     return notFound();
   }
 
-  return <BookServiceClient service={service} slug={slug} />;
+  const minDateKey = minBookableDateKey(
+    service.team.settings?.minBookingNoticeMinutes ?? 5,
+    service.team.timezone
+  );
+
+  return (
+    <BookServiceClient service={service} slug={slug} minDateKey={minDateKey} />
+  );
 }

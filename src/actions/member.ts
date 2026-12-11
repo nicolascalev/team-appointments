@@ -8,13 +8,17 @@ import { AvailabilityInput, BlockOff } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 import { sendTemplateEmail } from "@/lib/sendEmail";
 import { memberSettingsUpdatedEmail } from "@/lib/emails/templates";
+import { parseInTimeZone } from "@/lib/timezone";
 
 export async function getTeamMember(teamMemberId: string) {
   const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
     await tryCatch(currentUserIsAdminOfMember(teamMemberId));
 
-  if (errorCurrentUserCanUpdate || !currentUserCanUpdate) {
-    return { data: null, error: errorCurrentUserCanUpdate };
+  if (errorCurrentUserCanUpdate || !currentUserCanUpdate?.data) {
+    return {
+      data: null,
+      error: errorCurrentUserCanUpdate ?? currentUserCanUpdate?.error ?? "Unauthorized",
+    };
   }
 
   const { data: teamMember, error: teamMemberError } = await tryCatch(
@@ -108,7 +112,7 @@ export async function updateTeamMember(
   const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
     await tryCatch(currentUserIsAdminOfMember(teamMemberId));
 
-  if (errorCurrentUserCanUpdate || !currentUserCanUpdate) {
+  if (errorCurrentUserCanUpdate || !currentUserCanUpdate?.data) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -157,8 +161,10 @@ export async function updateTeamMember(
     prisma.employeeBlockOff.createMany({
       data: data.blockOffs.map((blockOff) => ({
         teamMemberId,
-        start: new Date(blockOff.start),
-        end: new Date(blockOff.end),
+        // The picker sends "YYYY-MM-DD HH:mm:ss" with no zone: that is a
+        // wall-clock time in the team's timezone, not the server's (UTC).
+        start: parseInTimeZone(blockOff.start, updatedTeamMember.team.timezone),
+        end: parseInTimeZone(blockOff.end, updatedTeamMember.team.timezone),
         reason: blockOff.reason,
       })),
     })
@@ -206,10 +212,20 @@ export async function updateTeamMember(
 }
 
 export async function deleteBlockOff(blockOffId: string) {
-  const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
-    await tryCatch(currentUserIsAdminOfMember(blockOffId));
+  const { data: existingBlockOff } = await tryCatch(
+    prisma.employeeBlockOff.findUnique({
+      where: { id: blockOffId },
+      select: { teamMemberId: true },
+    })
+  );
+  if (!existingBlockOff) {
+    return { data: null, error: "Block off not found" };
+  }
 
-  if (errorCurrentUserCanUpdate || !currentUserCanUpdate) {
+  const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
+    await tryCatch(currentUserIsAdminOfMember(existingBlockOff.teamMemberId));
+
+  if (errorCurrentUserCanUpdate || !currentUserCanUpdate?.data) {
     return { data: null, error: "Unauthorized" };
   }
 
@@ -228,11 +244,25 @@ export async function deleteBlockOff(blockOffId: string) {
 }
 
 export async function updateMemberBio(teamMemberId: string, bio: string) {
-  const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
-    await tryCatch(currentUserIsAdminOfMember(teamMemberId));
-
-  if (errorCurrentUserCanUpdate || !currentUserCanUpdate) {
+  const { data: user } = await tryCatch(getCurrentUser());
+  if (!user) {
     return { data: null, error: "Unauthorized" };
+  }
+
+  const { data: ownMembership } = await tryCatch(
+    prisma.teamMember.findFirst({
+      where: { id: teamMemberId, userId: user.id },
+      select: { id: true },
+    })
+  );
+
+  if (!ownMembership) {
+    const { data: currentUserCanUpdate, error: errorCurrentUserCanUpdate } =
+      await tryCatch(currentUserIsAdminOfMember(teamMemberId));
+
+    if (errorCurrentUserCanUpdate || !currentUserCanUpdate?.data) {
+      return { data: null, error: "Unauthorized" };
+    }
   }
 
   const { data: updatedTeamMember, error: updateError } = await tryCatch(

@@ -25,28 +25,21 @@ function BusinessHours({
   onBusinessHoursChange: (businessHours: CreateManyBusinessHoursInput) => void;
   label?: React.ReactNode;
 }) {
-  const [selectedDays, setSelectedDays] = useState<number[]>([]);
+  const [selectedDays, setSelectedDays] = useState<number[]>(() =>
+    selectedDaysFrom(businessHours)
+  );
   const [hours, setHours] = useState<
     Record<number, { openTime: string; closeTime: string }>
-  >({});
+  >(() => hoursFrom(businessHours));
 
-  useEffect(() => {
-    // Initialize state from businessHours prop
-    const initialSelectedDays = businessHours.map((hour) => hour.dayOfWeek);
-    const initialHours = businessHours.reduce(
-      (acc, hour) => ({
-        ...acc,
-        [hour.dayOfWeek]: {
-          openTime: hour.openTime,
-          closeTime: hour.closeTime,
-        },
-      }),
-      {}
-    );
-
-    setSelectedDays(initialSelectedDays);
-    setHours(initialHours);
-  }, [businessHours]);
+  // Re-initialize when a different businessHours list comes in (adjusting state
+  // during render instead of in an effect avoids an extra render pass).
+  const [sourceBusinessHours, setSourceBusinessHours] = useState(businessHours);
+  if (businessHours !== sourceBusinessHours) {
+    setSourceBusinessHours(businessHours);
+    setSelectedDays(selectedDaysFrom(businessHours));
+    setHours(hoursFrom(businessHours));
+  }
 
   useEffect(() => {
     onBusinessHoursChange(
@@ -156,3 +149,17 @@ function BusinessHours({
 }
 
 export default BusinessHours;
+
+function selectedDaysFrom(rows: BusinessHour[]) {
+  return rows.map((row) => row.dayOfWeek);
+}
+
+function hoursFrom(rows: BusinessHour[]) {
+  return rows.reduce<Record<number, { openTime: string; closeTime: string }>>(
+    (acc, row) => ({
+      ...acc,
+      [row.dayOfWeek]: { openTime: row.openTime, closeTime: row.closeTime },
+    }),
+    {}
+  );
+}

@@ -5,6 +5,12 @@ import { tryCatch } from "@/lib/try-catch";
 import { getCurrentUser } from "./auth";
 import { AppointmentStatus } from "../../prisma/generated";
 import { AdminDashboardStats } from "@/lib/types";
+import {
+  addDaysToKey,
+  dayOfWeekOf,
+  zonedDateKey,
+  zonedTime,
+} from "@/lib/timezone";
 
 export async function getAdminDashboardStats() {
   const { data: currentUser, error: userError } =
@@ -53,37 +59,32 @@ export async function getAdminDashboardStats() {
 
   const teamIds = userTeams.map((t) => t.teamId);
 
-  // Calculate date ranges
+  // Calculate date ranges. "Today" and "this month" are the TEAM's day and
+  // month (team.timezone), not the server's (UTC on Vercel).
+  const { data: sessionTeam } = await tryCatch(
+    prisma.team.findUnique({
+      where: { id: currentUser.currentSessionTeamId },
+      select: { timezone: true },
+    })
+  );
+  const timeZone = sessionTeam?.timezone;
   const now = new Date();
-  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const endOfMonth = new Date(
-    now.getFullYear(),
-    now.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-    999
-  );
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate()
-  );
-  const endOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    23,
-    59,
-    59,
-    999
-  );
-  const startOfNextWeek = new Date(now);
-  startOfNextWeek.setDate(now.getDate() + 7);
-  startOfNextWeek.setHours(0, 0, 0, 0);
-  const endOfNextWeek = new Date(startOfNextWeek);
-  endOfNextWeek.setHours(23, 59, 59, 999);
+  const todayKey = zonedDateKey(now, timeZone);
+  const startOfDay = (dateKey: string) => zonedTime(dateKey, "00:00", timeZone);
+  const endOfDay = (dateKey: string) =>
+    new Date(startOfDay(addDaysToKey(dateKey, 1)).getTime() - 1);
+
+  const [year, month] = todayKey.split("-").map(Number);
+  const monthKey = `${year}-${String(month).padStart(2, "0")}-01`;
+  const nextMonthKey =
+    month === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const startOfMonth = startOfDay(monthKey);
+  const endOfMonth = new Date(startOfDay(nextMonthKey).getTime() - 1);
+  const startOfToday = startOfDay(todayKey);
+  const endOfToday = endOfDay(todayKey);
+  const endOfNextWeek = endOfDay(addDaysToKey(todayKey, 7));
 
   // Get all team members for the user's teams
   const { data: allTeamMembers, error: membersError } = await tryCatch(
@@ -234,7 +235,7 @@ export async function getAdminDashboardStats() {
   }
 
   // 6. Members with upcoming availability (have available slots the rest of the day)
-  const today = now.getDay(); // 0 = Sunday, 1 = Monday, etc.
+  const today = dayOfWeekOf(todayKey); // 0 = Sunday, in the team's timezone
   const membersWithUpcomingAvailability = allTeamMembers.filter((member) => {
     // Check if member has availability for today
     const hasAvailabilityToday = member.availability.some(
@@ -260,24 +261,9 @@ export async function getAdminDashboardStats() {
       const blockStart = new Date(blockOff.start);
       const blockEnd = new Date(blockOff.end);
 
-      // Check if today falls within the block off period
-      const todayStart = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate()
-      );
-      const todayEnd = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-        23,
-        59,
-        59,
-        999
-      );
 
       // Block off covers today if it starts before or on today and ends after or on today
-      return blockStart <= todayEnd && blockEnd >= todayStart;
+      return blockStart <= endOfToday && blockEnd >= startOfToday;
     });
 
     return hasAvailabilityToday && !hasBlockOffToday && isSchedulable;

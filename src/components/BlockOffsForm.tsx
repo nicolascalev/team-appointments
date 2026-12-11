@@ -13,8 +13,16 @@ import { useEffect, useState } from "react";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { DateTimePicker } from "@mantine/dates";
 import { BlockOff } from "@/lib/types";
+import { timeZoneLabel } from "@/lib/timezone";
 
-function BlockOffsForm({ onChange }: { onChange: (data: BlockOff[]) => void }) {
+function BlockOffsForm({
+  onChange,
+  timeZone,
+}: {
+  onChange: (data: BlockOff[]) => void;
+  /** Team timezone: the picked times are saved as times in this zone. */
+  timeZone?: string;
+}) {
   const [blockOffs, setBlockOffs] = useState<string[]>([]);
   const [blockOffsData, setBlockOffsData] = useState<
     {
@@ -61,6 +69,7 @@ function BlockOffsForm({ onChange }: { onChange: (data: BlockOff[]) => void }) {
       {blockOffs.map((block) => (
         <SingleBlockOffForm
           key={block}
+          timeZone={timeZone}
           onDelete={() => deleteBlockOff(block)}
           onChange={(data) =>
             updateBlockOff({
@@ -91,7 +100,9 @@ export default BlockOffsForm;
 function SingleBlockOffForm({
   onDelete,
   onChange,
+  timeZone,
 }: {
+  timeZone?: string;
   onDelete: () => void;
   onChange: (data: {
     start: string | null;
@@ -126,6 +137,7 @@ function SingleBlockOffForm({
       <SimpleGrid cols={{ base: 1, sm: 2 }}>
         <DateTimePicker
           label="Start"
+          description={timeZone ? `Team time: ${timeZoneLabel(timeZone)}` : undefined}
           value={start}
           onChange={setStart}
           minDate={now}
@@ -137,6 +149,7 @@ function SingleBlockOffForm({
         />
         <DateTimePicker
           label="End"
+          description={timeZone ? `Team time: ${timeZoneLabel(timeZone)}` : undefined}
           value={end}
           onChange={setEnd}
           minDate={now}

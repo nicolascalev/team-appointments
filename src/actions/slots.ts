@@ -1,190 +1,163 @@
-import {
-  startOfDay,
-  endOfDay,
-  addMinutes,
-  isBefore,
-  isAfter,
-  isEqual,
-} from "date-fns";
+import { addMinutes } from "date-fns";
 import { prisma } from "@/lib/prisma";
-import moment from "moment";
+import { tryCatch } from "@/lib/try-catch";
+import {
+  addDaysToKey,
+  dayOfWeekOf,
+  safeTimeZone,
+  toDateKey,
+  zonedDateKey,
+  zonedTime,
+} from "@/lib/timezone";
 import { AppointmentStatus } from "../../prisma/generated";
+
+/** Slots start on a fixed grid (every 15 minutes, on the quarter hour). */
+const SLOT_STEP_MINUTES = 15;
+
+const ACTIVE_STATUSES = [AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED];
+
+type Interval = { start: Date; end: Date };
 
 type GetAvailableSlotsArgs = {
   teamId: string;
   serviceId: string;
   employeeIds?: string[]; // Optional filter
+  /** Calendar date in the team's timezone, "YYYY-MM-DD". */
   date?: string;
 };
 
+function overlaps(a: Interval, b: Interval) {
+  return a.start < b.end && b.start < a.end;
+}
+
+/** Busy intervals of a member: appointments (plus their service buffer) and block-offs. */
+function busyIntervals(member: {
+  blockOffs: { start: Date; end: Date }[];
+  appointments: { start: Date; end: Date; service: { buffer: number } | null }[];
+}): Interval[] {
+  return [
+    ...member.blockOffs.map((b) => ({ start: new Date(b.start), end: new Date(b.end) })),
+    ...member.appointments.map((a) => ({
+      start: new Date(a.start),
+      end: addMinutes(new Date(a.end), a.service?.buffer ?? 0),
+    })),
+  ];
+}
+
+/**
+ * Bookable windows for one day: each availability window of the member,
+ * clipped to the team's business hours. All wall-clock times are in the
+ * team's timezone.
+ */
+function bookableWindows(
+  dateKey: string,
+  timeZone: string,
+  availability: { dayOfWeek: number; startTime: string; endTime: string }[],
+  businessHours: { dayOfWeek: number; openTime: string; closeTime: string }[]
+): Interval[] {
+  const dayOfWeek = dayOfWeekOf(dateKey);
+  const business = businessHours.find((b) => b.dayOfWeek === dayOfWeek);
+  if (!business) return [];
+  const open = zonedTime(dateKey, business.openTime, timeZone);
+  const close = zonedTime(dateKey, business.closeTime, timeZone);
+
+  return availability
+    .filter((a) => a.dayOfWeek === dayOfWeek)
+    .map((a) => {
+      const start = zonedTime(dateKey, a.startTime, timeZone);
+      const end = zonedTime(dateKey, a.endTime, timeZone);
+      return {
+        start: new Date(Math.max(start.getTime(), open.getTime())),
+        end: new Date(Math.min(end.getTime(), close.getTime())),
+      };
+    })
+    .filter((w) => w.start < w.end);
+}
+
+/** First grid-aligned instant at or after `date` (grid is relative to the hour). */
+function alignToGrid(date: Date) {
+  const step = SLOT_STEP_MINUTES * 60_000;
+  return new Date(Math.ceil(date.getTime() / step) * step);
+}
+
+/** Available start times (ISO strings, UTC) for a service on a given day. */
 export async function getAvailableSlots({
   teamId,
   serviceId,
   employeeIds,
   date,
 }: GetAvailableSlotsArgs) {
-  if (
-    !teamId ||
-    !serviceId ||
-    !employeeIds ||
-    employeeIds.length === 0 ||
-    !date
-  )
+  if (!teamId || !serviceId || !employeeIds || employeeIds.length === 0 || !date)
     return [];
 
-  const now = new Date();
-  const dayStart = startOfDay(date ? moment(date).toDate() : now);
-  const dayEnd = endOfDay(date ? moment(date).toDate() : now);
+  const team = await prisma.team.findUnique({
+    where: { id: teamId },
+    select: { timezone: true, businessHours: true, settings: true },
+  });
+  if (!team) throw new Error("Team not found");
+  const timeZone = safeTimeZone(team.timezone);
 
   const service = await prisma.service.findUnique({ where: { id: serviceId } });
-  if (!service) throw new Error("Service not found");
-
+  if (!service || service.teamId !== teamId) throw new Error("Service not found");
   const { duration, buffer } = service;
 
-  const businessHours = await prisma.businessHour.findMany({
-    where: { teamId },
-  });
+  const dateKey = toDateKey(date);
+  // The whole day in the team's timezone, padded so long appointments/block-offs
+  // that start the day before are still seen.
+  const dayStart = zonedTime(dateKey, "00:00", timeZone);
+  const dayEnd = zonedTime(addDaysToKey(dateKey, 1), "00:00", timeZone);
+  const searchStart = addMinutes(dayStart, -24 * 60);
 
-  const settings = await prisma.teamSettings.findUnique({ where: { teamId } });
-  const minNotice = settings?.minBookingNoticeMinutes ?? 5;
+  const minNotice = team.settings?.minBookingNoticeMinutes ?? 5;
+  const earliest = addMinutes(new Date(), minNotice);
 
   const employees = await prisma.teamMember.findMany({
     where: {
       teamId,
       isActive: true,
       isSchedulable: true,
-      ...(employeeIds ? { id: { in: employeeIds } } : {}),
+      id: { in: employeeIds },
+      services: { some: { id: serviceId } },
     },
     include: {
       availability: true,
-      blockOffs: {
-        where: {
-          OR: [{ start: { lte: dayEnd }, end: { gte: dayStart } }],
-        },
-      },
+      blockOffs: { where: { start: { lt: dayEnd }, end: { gt: searchStart } } },
       appointments: {
         where: {
-          status: {
-            in: [AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED],
-          },
-          start: { lte: dayEnd },
-          end: { gte: dayStart },
+          status: { in: ACTIVE_STATUSES },
+          start: { lt: dayEnd },
+          end: { gt: searchStart },
         },
         include: { service: true },
       },
     },
   });
 
-  const slotsByEmployee: Record<string, { date: string; slots: string[] }[]> =
-    {};
+  const slots = new Set<string>();
 
   for (const employee of employees) {
-    const availabilityByDay = Object.groupBy(
-      employee.availability,
-      (a) => a.dayOfWeek
-    );
-    const employeeSlots: { date: string; slots: string[] }[] = [];
-
-    const current = new Date(dayStart);
-
-    while (isBefore(current, dayEnd) || isEqual(current, dayEnd)) {
-      const dayOfWeek = current.getDay();
-      const currentDate = new Date(current); // clone for safety
-      const availableTimes = availabilityByDay[dayOfWeek];
-      const businessHour = businessHours.find((b) => b.dayOfWeek === dayOfWeek);
-
-      if (!businessHour || !availableTimes?.length) {
-        current.setDate(current.getDate() + 1);
-        continue;
+    const busy = busyIntervals(employee);
+    for (const window of bookableWindows(dateKey, timeZone, employee.availability, team.businessHours)) {
+      for (
+        let cursor = alignToGrid(window.start);
+        // the service itself must finish inside the window; the buffer may run past it
+        addMinutes(cursor, duration) <= window.end;
+        cursor = addMinutes(cursor, SLOT_STEP_MINUTES)
+      ) {
+        if (cursor < earliest) continue;
+        const candidate = { start: cursor, end: addMinutes(cursor, duration + buffer) };
+        if (!busy.some((b) => overlaps(candidate, b))) slots.add(cursor.toISOString());
       }
-
-      const dailySlots: string[] = [];
-
-      for (const window of availableTimes) {
-        const [startHour, startMin] = window.startTime.split(":").map(Number);
-        const [endHour, endMin] = window.endTime.split(":").map(Number);
-
-        const windowStart = new Date(currentDate);
-        windowStart.setHours(startHour, startMin, 0, 0);
-        const windowEnd = new Date(currentDate);
-        windowEnd.setHours(endHour, endMin, 0, 0);
-
-        const [bizOpenH, bizOpenM] = businessHour.openTime
-          .split(":")
-          .map(Number);
-        const [bizCloseH, bizCloseM] = businessHour.closeTime
-          .split(":")
-          .map(Number);
-        const bizOpen = new Date(currentDate);
-        bizOpen.setHours(bizOpenH, bizOpenM, 0, 0);
-        const bizClose = new Date(currentDate);
-        bizClose.setHours(bizCloseH, bizCloseM, 0, 0);
-
-        const slotStart = new Date(
-          Math.max(windowStart.getTime(), bizOpen.getTime())
-        );
-        const slotEnd = new Date(
-          Math.min(windowEnd.getTime(), bizClose.getTime())
-        );
-
-        let cursor = new Date(slotStart);
-        while (isBefore(addMinutes(cursor, duration + buffer), slotEnd)) {
-          const appointmentEnd = addMinutes(cursor, duration);
-          const bufferEnd = addMinutes(appointmentEnd, buffer);
-
-          if (isBefore(cursor, addMinutes(now, minNotice))) {
-            cursor = addMinutes(cursor, duration + buffer);
-            continue;
-          }
-
-          const blocked = employee.blockOffs.some(
-            (block) =>
-              isBefore(block.start, bufferEnd) && isAfter(block.end, cursor)
-          );
-
-          const hasConflict = employee.appointments.some((app) => {
-            const appStart = new Date(app.start);
-            const appEnd = new Date(app.end);
-            const appBufferEnd = addMinutes(appEnd, app.service?.buffer ?? 0);
-            return (
-              isBefore(appStart, bufferEnd) && isAfter(appBufferEnd, cursor)
-            );
-          });
-
-          if (!blocked && !hasConflict) {
-            dailySlots.push(cursor.toISOString());
-          }
-
-          cursor = addMinutes(cursor, duration + buffer);
-        }
-      }
-
-      if (dailySlots.length > 0) {
-        employeeSlots.push({
-          date: currentDate.toUTCString(),
-          slots: dailySlots,
-        });
-      }
-
-      current.setDate(current.getDate() + 1);
     }
-
-    slotsByEmployee[employee.id] = employeeSlots;
   }
 
-  const slotsDataFormatted = new Set(
-    Object.values(slotsByEmployee).flatMap((dates) =>
-      dates.flatMap((date) => date.slots)
-    )
-  );
-
-  return Array.from(slotsDataFormatted);
+  return Array.from(slots).sort();
 }
 
-// Function to validate if a slot is available at booking time
-// This can be used to check availability just before creating a booking
-// in case the user left the page open for a while
-
+/**
+ * Re-checks a single slot for a single member right before booking (the page
+ * may have been open for a while). Mirrors getAvailableSlots exactly.
+ */
 export async function validateSlotAvailability({
   teamId,
   serviceId,
@@ -196,135 +169,64 @@ export async function validateSlotAvailability({
   employeeId: string;
   startTime: string;
 }) {
-  const { tryCatch } = await import("@/lib/try-catch");
-
-  const validateSlotResult = await tryCatch(
+  return tryCatch(
     (async () => {
       const start = new Date(startTime);
+      if (Number.isNaN(start.getTime())) throw new Error("Invalid time slot");
 
-      // Get service details
-      const service = await prisma.service.findUnique({
-        where: { id: serviceId },
+      const team = await prisma.team.findUnique({
+        where: { id: teamId },
+        select: { timezone: true, businessHours: true, settings: true },
       });
+      if (!team) throw new Error("Team not found");
+      const timeZone = safeTimeZone(team.timezone);
 
-      if (!service) throw new Error("Service not found");
+      const service = await prisma.service.findUnique({ where: { id: serviceId } });
+      if (!service || service.teamId !== teamId) throw new Error("Service not found");
 
-      const duration = service.duration;
-      const buffer = service.buffer;
-      const appointmentEnd = addMinutes(start, duration);
-      const bufferEnd = addMinutes(appointmentEnd, buffer);
+      const appointmentEnd = addMinutes(start, service.duration);
+      const candidate = { start, end: addMinutes(appointmentEnd, service.buffer) };
+      const searchStart = addMinutes(start, -24 * 60);
 
-      // Get employee with current availability and conflicts
       const employee = await prisma.teamMember.findFirst({
         where: {
           id: employeeId,
           teamId,
           isActive: true,
           isSchedulable: true,
+          services: { some: { id: serviceId } },
         },
         include: {
-          availability: {
-            where: {
-              dayOfWeek: start.getDay(),
-            },
-          },
-          blockOffs: {
-            where: {
-              OR: [{ start: { lte: bufferEnd }, end: { gte: start } }],
-            },
-          },
+          availability: true,
+          blockOffs: { where: { start: { lt: candidate.end }, end: { gt: searchStart } } },
           appointments: {
             where: {
-              status: {
-                in: [
-                  AppointmentStatus.CONFIRMED,
-                  AppointmentStatus.RESCHEDULED,
-                ],
-              },
-              start: { lte: bufferEnd },
-              end: { gte: start },
+              status: { in: ACTIVE_STATUSES },
+              start: { lt: candidate.end },
+              end: { gt: searchStart },
             },
             include: { service: true },
           },
         },
       });
-
       if (!employee) throw new Error("Employee not found or not available");
 
-      // Check if employee is available on this day
-      const dayAvailability = employee.availability.find(
-        (a) => a.dayOfWeek === start.getDay()
+      const dateKey = zonedDateKey(start, timeZone);
+      const fitsWindow = bookableWindows(dateKey, timeZone, employee.availability, team.businessHours).some(
+        (w) => start >= w.start && appointmentEnd <= w.end
       );
+      if (!fitsWindow) throw new Error("Time slot outside of availability or business hours");
 
-      if (!dayAvailability)
-        throw new Error("Employee not available on this day");
-
-      // Check if the time falls within availability window
-      const [startHour, startMin] = dayAvailability.startTime
-        .split(":")
-        .map(Number);
-      const [endHour, endMin] = dayAvailability.endTime.split(":").map(Number);
-
-      const availabilityStart = new Date(start);
-      availabilityStart.setHours(startHour, startMin, 0, 0);
-      const availabilityEnd = new Date(start);
-      availabilityEnd.setHours(endHour, endMin, 0, 0);
-
-      if (start < availabilityStart || appointmentEnd > availabilityEnd) {
-        throw new Error("Time slot outside of employee availability");
+      if (busyIntervals(employee).some((b) => overlaps(candidate, b))) {
+        throw new Error("Time slot conflicts with an existing appointment or block-off");
       }
 
-      // Check business hours
-      const businessHour = await prisma.businessHour.findFirst({
-        where: {
-          teamId,
-          dayOfWeek: start.getDay(),
-        },
-      });
-
-      if (businessHour) {
-        const [bizOpenH, bizOpenM] = businessHour.openTime
-          .split(":")
-          .map(Number);
-        const [bizCloseH, bizCloseM] = businessHour.closeTime
-          .split(":")
-          .map(Number);
-
-        const bizOpen = new Date(start);
-        bizOpen.setHours(bizOpenH, bizOpenM, 0, 0);
-        const bizClose = new Date(start);
-        bizClose.setHours(bizCloseH, bizCloseM, 0, 0);
-
-        if (start < bizOpen || appointmentEnd > bizClose) {
-          throw new Error("Time slot outside of business hours");
-        }
-      }
-
-      // Check for block offs
-      if (employee.blockOffs.length > 0) {
-        throw new Error("Time slot conflicts with blocked off time");
-      }
-
-      // Check for existing appointments
-      if (employee.appointments.length > 0) {
-        throw new Error("Time slot conflicts with existing appointment");
-      }
-
-      // Check minimum booking notice
-      const settings = await prisma.teamSettings.findUnique({
-        where: { teamId },
-      });
-
-      const minNotice = settings?.minBookingNoticeMinutes ?? 5;
-      const now = new Date();
-
-      if (start < addMinutes(now, minNotice)) {
+      const minNotice = team.settings?.minBookingNoticeMinutes ?? 5;
+      if (start < addMinutes(new Date(), minNotice)) {
         throw new Error("Booking too close to current time");
       }
 
       return { available: true };
     })()
   );
-
-  return validateSlotResult;
 }

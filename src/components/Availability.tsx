@@ -29,28 +29,21 @@ function Availability({
   label?: React.ReactNode;
   businessHours: BusinessHour[];
 }) {
-  const [selectedDays, setSelectedDays] = useState<number[]>([]);
+  const [selectedDays, setSelectedDays] = useState<number[]>(() =>
+    selectedDaysFrom(availability)
+  );
   const [hours, setHours] = useState<
     Record<number, { startTime: string; endTime: string }>
-  >({});
+  >(() => hoursFrom(availability));
 
-  // Initialize state from availability prop only once
-  useEffect(() => {
-    const initialSelectedDays = availability.map((hour) => hour.dayOfWeek);
-    const initialHours = availability.reduce(
-      (acc, hour) => ({
-        ...acc,
-        [hour.dayOfWeek]: {
-          startTime: hour.startTime,
-          endTime: hour.endTime,
-        },
-      }),
-      {}
-    );
-
-    setSelectedDays(initialSelectedDays);
-    setHours(initialHours);
-  }, [availability]);
+  // Re-initialize when a different availability list comes in (adjusting state
+  // during render instead of in an effect avoids an extra render pass).
+  const [sourceAvailability, setSourceAvailability] = useState(availability);
+  if (availability !== sourceAvailability) {
+    setSourceAvailability(availability);
+    setSelectedDays(selectedDaysFrom(availability));
+    setHours(hoursFrom(availability));
+  }
 
   useEffect(() => {
     onAvailabilityChange(
@@ -191,3 +184,17 @@ function Availability({
 }
 
 export default Availability;
+
+function selectedDaysFrom(rows: EmployeeAvailability[]) {
+  return rows.map((row) => row.dayOfWeek);
+}
+
+function hoursFrom(rows: EmployeeAvailability[]) {
+  return rows.reduce<Record<number, { startTime: string; endTime: string }>>(
+    (acc, row) => ({
+      ...acc,
+      [row.dayOfWeek]: { startTime: row.startTime, endTime: row.endTime },
+    }),
+    {}
+  );
+}

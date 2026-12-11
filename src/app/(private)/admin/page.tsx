@@ -114,7 +114,11 @@ async function AdminPage({
             <div className="flex flex-col gap-4">
               {team.members.length > 0 ? (
                 team.members.map((member) => (
-                  <TeamMemberCard key={member.id} member={member} />
+                  <TeamMemberCard
+                    key={member.id}
+                    member={member}
+                    timeZone={team.timezone}
+                  />
                 ))
               ) : (
                 <Text c="dimmed">No members yet</Text>

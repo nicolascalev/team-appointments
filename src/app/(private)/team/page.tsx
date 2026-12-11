@@ -124,8 +124,15 @@ async function TeamPage() {
               <>
                 {currentTeamMember?.blockOffs.map((blockOff) => (
                   <Text key={blockOff.id} c="dimmed">
-                    {formatDateLong(new Date(blockOff.start))} -{" "}
-                    {formatDateLong(new Date(blockOff.end))}
+                    {formatDateLong(
+                      new Date(blockOff.start),
+                      data.currentSessionTeam?.timezone
+                    )}{" "}
+                    -{" "}
+                    {formatDateLong(
+                      new Date(blockOff.end),
+                      data.currentSessionTeam?.timezone
+                    )}
                   </Text>
                 ))}
               </>

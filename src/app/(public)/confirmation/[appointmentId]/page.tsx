@@ -11,7 +11,7 @@ import {
   ThemeIcon,
 } from "@mantine/core";
 import { IconCheck, IconX } from "@tabler/icons-react";
-import moment from "moment";
+import { formatInTimeZone, timeZoneAbbreviation } from "@/lib/timezone";
 import { notFound } from "next/navigation";
 import { AppointmentStatus } from "../../../../../prisma/generated";
 
@@ -110,7 +110,12 @@ async function AppointmentConfirmationPage({
                 Date
               </Text>
               <Text size="sm">
-                {moment(appointment.start).format("DD MMMM YYYY hh:mm a")}
+                {formatInTimeZone(
+                  appointment.start,
+                  appointment.team.timezone,
+                  "EEEE, MMMM d, yyyy h:mm a"
+                )}{" "}
+                {timeZoneAbbreviation(appointment.start, appointment.team.timezone)}
               </Text>
             </div>
             <div>

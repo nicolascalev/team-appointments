@@ -6,6 +6,7 @@ import { BookingService } from "@/lib/types";
 import { useSlots } from "@/lib/useSlots";
 import { useParams } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
+import { formatInTimeZone } from "@/lib/timezone";
 
 interface BookingServiceSlotsProps {
   service: BookingService;
@@ -105,11 +106,8 @@ function BookingServiceSlots({
 
   const slotsDataFormatted = slots.map((slot) => ({
     value: slot,
-    label: new Date(slot).toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }),
+    // Slots are shown in the team's timezone, the same clock as its business hours.
+    label: formatInTimeZone(slot, service.team.timezone, "h:mm a"),
   }));
 
   const minNotice = service.team.settings?.minBookingNoticeMinutes ?? 5;

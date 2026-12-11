@@ -2,6 +2,7 @@
 //   /api/email-preview                         -> index of all templates
 //   /api/email-preview?template=teamInvite     -> rendered HTML
 //   /api/email-preview?template=teamInvite&format=text -> plain-text version
+//   /api/email-preview?template=bookingConfirmation&format=ics -> calendar attachment
 // Never sends anything. Returns 404 in production.
 
 import { emailPreviews } from "@/lib/emails/previews";
@@ -45,6 +46,19 @@ a{color:#4263eb}.muted{color:#5c5650;font-size:12px}</style></head>
   }
 
   const email = preview.render();
+  if (searchParams.get("format") === "ics") {
+    const attachment = email.attachments?.[0];
+    if (!attachment) {
+      return new Response("This template has no calendar attachment", { status: 404 });
+    }
+    return new Response(Buffer.from(attachment.content, "base64").toString("utf8"), {
+      headers: {
+        "content-type": "text/calendar; charset=utf-8",
+        "content-disposition": `inline; filename="${attachment.name}"`,
+      },
+    });
+  }
+
   if (searchParams.get("format") === "text") {
     return new Response(`Subject: ${email.subject}\n\n${email.text}`, {
       headers: { "content-type": "text/plain; charset=utf-8" },

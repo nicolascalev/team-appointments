@@ -1,3 +1,4 @@
+import { formatInTimeZone } from "./timezone";
 import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -18,16 +19,9 @@ export function slugify(text: string): string {
     .replace(/-+$/, ""); // Trim - from end of text
 }
 
-export function formatDateLong(date: Date) {
-  return `${date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  })} ${date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  })}`;
+/** "Dec 16, 2026 1:00 PM", in `timeZone` (the team's) when given. */
+export function formatDateLong(date: Date, timeZone?: string | null) {
+  return formatInTimeZone(date, timeZone, "MMM d, yyyy h:mm a");
 }
 
 export function getDurationInMinutes(
