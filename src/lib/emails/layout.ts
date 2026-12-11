@@ -18,7 +18,15 @@ export type LayoutOptions = {
   emailType?: EmailType;
 };
 
-export type RenderedEmail = { subject: string; html: string; text: string };
+/** A file attached to an email; `content` is base64 (Brevo's format). */
+export type EmailAttachment = { name: string; content: string };
+
+export type RenderedEmail = {
+  subject: string;
+  html: string;
+  text: string;
+  attachments?: EmailAttachment[];
+};
 
 // Pads the preheader so clients don't pull body text into the inbox preview.
 const PREHEADER_FILLER = "&#847;&zwnj;&nbsp;&#8199;&#65279;".repeat(60);

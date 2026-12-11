@@ -18,6 +18,7 @@ import {
   subheading,
 } from "./components";
 import { renderEmail, RenderedEmail } from "./layout";
+import { appointmentIcsAttachment } from "./ics";
 import {
   appUrl,
   firstName,
@@ -231,7 +232,11 @@ export function bookingConfirmationEmail(
     ),
     a.notes ? quote(a.notes, "Your note") : null,
     button("View booking", bookingUrl),
-    note({ a: "Add to Google Calendar", href: calendarUrl }),
+    note(
+      "Add it to your calendar: open the attached invite (works with Apple Calendar, Outlook and Google Calendar) or ",
+      { a: "add it to Google Calendar", href: calendarUrl },
+      "."
+    ),
     divider(),
     subheading("Need to make a change?"),
     note(
@@ -246,14 +251,17 @@ export function bookingConfirmationEmail(
     signOff(),
   ]);
 
-  return renderEmail(blocks, {
-    subject: oneLine(
-      `Booking confirmed: ${a.serviceName} at ${a.team.name} on ${w.shortDate}`
-    ),
-    title: "Your booking is confirmed",
-    preheader: `${w.shortDate} at ${w.time} with ${a.staffName}. View or cancel your booking anytime.`,
-    reason: `You're receiving this email because you booked an appointment with ${a.team.name} through Teamlypro.`,
-  });
+  return {
+    ...renderEmail(blocks, {
+      subject: oneLine(
+        `Booking confirmed: ${a.serviceName} at ${a.team.name} on ${w.shortDate}`
+      ),
+      title: "Your booking is confirmed",
+      preheader: `${w.shortDate} at ${w.time} with ${a.staffName}. View or cancel your booking anytime.`,
+      reason: `You're receiving this email because you booked an appointment with ${a.team.name} through Teamlypro.`,
+    }),
+    attachments: [appointmentIcsAttachment(a, { status: "booked", audience: "client" })],
+  };
 }
 
 /** To the team member the appointment was assigned to. */
@@ -281,14 +289,17 @@ export function newAppointmentForStaffEmail(
     signOff(),
   ]);
 
-  return renderEmail(blocks, {
-    subject: oneLine(
-      `New booking: ${a.clientName}, ${a.serviceName} on ${w.shortDate} at ${w.time}`
-    ),
-    title: "New appointment",
-    preheader: `${a.clientName} booked ${a.serviceName} with you on ${w.shortDate} at ${w.time}.`,
-    reason: staffReason(a.team.name),
-  });
+  return {
+    ...renderEmail(blocks, {
+      subject: oneLine(
+        `New booking: ${a.clientName}, ${a.serviceName} on ${w.shortDate} at ${w.time}`
+      ),
+      title: "New appointment",
+      preheader: `${a.clientName} booked ${a.serviceName} with you on ${w.shortDate} at ${w.time}.`,
+      reason: staffReason(a.team.name),
+    }),
+    attachments: [appointmentIcsAttachment(a, { status: "booked", audience: "staff" })],
+  };
 }
 
 /** To every admin of the team. */
@@ -355,14 +366,17 @@ export function bookingCancelledForClientEmail(
     signOff(),
   ]);
 
-  return renderEmail(blocks, {
-    subject: oneLine(
-      `Cancelled: ${a.serviceName} at ${a.team.name} on ${w.shortDate}`
-    ),
-    title: "Your booking is cancelled",
-    preheader: `Your ${w.time} appointment with ${a.staffName} is cancelled. Book a new time whenever you're ready.`,
-    reason: `You're receiving this email because a booking made with this email address at ${a.team.name} was cancelled.`,
-  });
+  return {
+    ...renderEmail(blocks, {
+      subject: oneLine(
+        `Cancelled: ${a.serviceName} at ${a.team.name} on ${w.shortDate}`
+      ),
+      title: "Your booking is cancelled",
+      preheader: `Your ${w.time} appointment with ${a.staffName} is cancelled. Book a new time whenever you're ready.`,
+      reason: `You're receiving this email because a booking made with this email address at ${a.team.name} was cancelled.`,
+    }),
+    attachments: [appointmentIcsAttachment(a, { status: "cancelled", audience: "client" })],
+  };
 }
 
 /** To the team member whose appointment was cancelled. */
@@ -387,14 +401,17 @@ export function appointmentCancelledForStaffEmail(
     signOff(),
   ]);
 
-  return renderEmail(blocks, {
-    subject: oneLine(
-      `Cancelled: ${a.clientName}, ${a.serviceName} on ${w.shortDate} at ${w.time}`
-    ),
-    title: "Appointment cancelled",
-    preheader: `${a.clientName} cancelled. Your ${w.time} slot on ${w.shortDate} is open again.`,
-    reason: staffReason(a.team.name),
-  });
+  return {
+    ...renderEmail(blocks, {
+      subject: oneLine(
+        `Cancelled: ${a.clientName}, ${a.serviceName} on ${w.shortDate} at ${w.time}`
+      ),
+      title: "Appointment cancelled",
+      preheader: `${a.clientName} cancelled. Your ${w.time} slot on ${w.shortDate} is open again.`,
+      reason: staffReason(a.team.name),
+    }),
+    attachments: [appointmentIcsAttachment(a, { status: "cancelled", audience: "staff" })],
+  };
 }
 
 /** To every admin of the team. */

@@ -1,6 +1,6 @@
 import axios from 'axios';
 import getEmailContent from './getEmailContent';
-import type { RenderedEmail } from './emails/layout';
+import type { EmailAttachment, RenderedEmail } from './emails/layout';
 
 interface EmailRecipient {
   email: string;
@@ -17,6 +17,7 @@ interface BrevoEmailRequest {
   htmlContent: string;
   textContent?: string;
   replyTo?: EmailRecipient;
+  attachment?: EmailAttachment[];
 }
 
 interface SendEmailOptions {
@@ -29,6 +30,8 @@ interface SendEmailOptions {
   /** Plain-text alternative. */
   textContent?: string;
   replyTo?: EmailRecipient;
+  /** Files to attach (base64 content), e.g. .ics calendar invites. */
+  attachments?: EmailAttachment[];
   emailType?: 'transactional' | 'marketing';
   senderName?: string;
   senderEmail?: string;
@@ -47,6 +50,7 @@ export async function sendEmail({
   html,
   textContent,
   replyTo,
+  attachments,
   emailType = 'transactional',
   senderName = 'Teamlypro',
   senderEmail = 'notifications@teamlypro.com'
@@ -73,7 +77,8 @@ export async function sendEmail({
       subject,
       htmlContent: fullHtmlContent,
       ...(textContent ? { textContent } : {}),
-      ...(replyTo ? { replyTo } : {})
+      ...(replyTo ? { replyTo } : {}),
+      ...(attachments?.length ? { attachment: attachments } : {})
     };
 
     const response = await axios.post('https://api.brevo.com/v3/smtp/email', emailData, {
@@ -148,6 +153,7 @@ export async function sendTemplateEmail(
     subject: email.subject,
     html: email.html,
     textContent: email.text,
+    attachments: email.attachments,
     emailType: 'transactional',
     ...options
   });
