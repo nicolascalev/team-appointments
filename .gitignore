@@ -43,3 +43,6 @@ next-env.d.ts
 
 /prisma/generated
 /prisma/dev.db
+
+# production env values for pasting into Vercel (never commit)
+.env.vercel

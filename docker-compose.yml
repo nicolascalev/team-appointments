@@ -1,0 +1,22 @@
+# Local development database. Start with: docker compose up -d
+# Matches DATABASE_URL in .env.example. Production uses its own MySQL server.
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: teamlypro-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: teamlypro
+      MYSQL_DATABASE: teamlypro_dev
+    ports:
+      - "3307:3306"
+    volumes:
+      - teamlypro-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pteamlypro"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  teamlypro-mysql-data:

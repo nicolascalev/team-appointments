@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -21,7 +21,7 @@ model User {
   updatedAt            DateTime @updatedAt
   currentSessionTeamId String?
   currentSessionTeam   Team?    @relation("UserCurrentSessionTeam", fields: [currentSessionTeamId], references: [id])
-  avatarUrl            String?
+  avatarUrl            String?  @db.VarChar(1024)
 
   memberOf      TeamMember[]   @relation("UserMemberOf")
   appointments  Appointment[]
@@ -46,14 +46,14 @@ model PasswordReset {
 model Team {
   id                  String         @id @default(uuid())
   category            String?
-  bio                 String?
+  bio                 String?        @db.Text
   name                String
   slug                String         @unique
   location            String?
   contactEmail        String?
   contactPhone        String?
   timezone            String
-  avatarUrl           String?
+  avatarUrl           String?        @db.VarChar(1024)
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
   members             TeamMember[]
@@ -72,7 +72,7 @@ model TeamMember {
   userId   String
   teamId   String
   isActive Boolean  @default(true)
-  bio      String?
+  bio      String?  @db.Text
   role     TeamRole @default(MEMBER)
   joinedAt DateTime @default(now())
 
@@ -129,7 +129,7 @@ model EmployeeBlockOff {
   teamMemberId String
   start        DateTime
   end          DateTime
-  reason       String?
+  reason       String?  @db.Text
 
   teamMember TeamMember @relation(fields: [teamMemberId], references: [id])
 
@@ -140,7 +140,7 @@ model Service {
   id           String  @id @default(uuid())
   teamId       String
   name         String
-  description  String?
+  description  String? @db.Text
   duration     Int // in minutes
   buffer       Int     @default(0)
   price        Float?  @default(0)
@@ -167,7 +167,7 @@ model Appointment {
   start        DateTime
   end          DateTime
   status       AppointmentStatus @default(CONFIRMED)
-  notes        String?
+  notes        String?           @db.Text
 
   team       Team       @relation(fields: [teamId], references: [id])
   teamMember TeamMember @relation(fields: [teamMemberId], references: [id])
@@ -191,7 +191,7 @@ model TeamSettings {
   // I need to use minBookingNoticeAmount and minBookingNoticeUnit to calculate the minBookingNoticeMinutes because the calculations are always done in minutes
   minBookingNoticeUnit       String  @default("minutes")
   minBookingNoticeAmount     Int     @default(5)
-  cancellationPolicy         String?
+  cancellationPolicy         String? @db.Text
   maxAppointmentsPerDay      Int?
   maxAppointmentsPerEmployee Int?
 
