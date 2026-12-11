@@ -5,7 +5,6 @@ import { AppointmentStatus, TeamRole } from "../../prisma/generated";
 import { tryCatch } from "@/lib/try-catch";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "./auth";
-import moment from "moment";
 import { sendTemplateEmail } from "@/lib/sendEmail";
 import {
   appointmentCancelledForAdminEmail,
@@ -14,6 +13,16 @@ import {
   toAppointmentEmailData,
 } from "@/lib/emails/templates";
 import { AppointmentFull } from "@/lib/types";
+
+/** UTC window covering the calendar month of `date` ("YYYY-MM-DD"), ±2 days. */
+function monthRange(date: string) {
+  const [year, month] = date.split("-").map(Number);
+  const day = 24 * 60 * 60 * 1000;
+  return {
+    startOfMonth: new Date(Date.UTC(year, month - 1, 1) - 2 * day),
+    endOfMonth: new Date(Date.UTC(year, month, 1) + 2 * day),
+  };
+}
 
 export async function getAppointment(appointmentId: string) {
   const appointment = await prisma.appointment.findUnique({
@@ -145,22 +154,10 @@ export async function getTeamsEventsMonth(teams: string[], date: string) {
     };
   }
 
-  // Calculate start and end of month
-  const targetDate = moment(date).toDate();
-  const startOfMonth = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth(),
-    1
-  );
-  const endOfMonth = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-    999
-  );
+  // The calendar month being viewed, padded by 2 days on each side so that
+  // the first/last days are complete in every timezone (the calendar groups
+  // events by day in the team's timezone on the client).
+  const { startOfMonth, endOfMonth } = monthRange(date);
 
   // Fetch appointments for the month
   const { data: appointments, error: appointmentsError } = await tryCatch(
@@ -283,22 +280,10 @@ export async function getTeamMembersEventsMonth(
     }
   }
 
-  // Calculate start and end of month
-  const targetDate = moment(date).toDate();
-  const startOfMonth = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth(),
-    1
-  );
-  const endOfMonth = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-    999
-  );
+  // The calendar month being viewed, padded by 2 days on each side so that
+  // the first/last days are complete in every timezone (the calendar groups
+  // events by day in the team's timezone on the client).
+  const { startOfMonth, endOfMonth } = monthRange(date);
 
   // Fetch appointments for the month
   const { data: appointments, error: appointmentsError } = await tryCatch(
@@ -393,8 +378,12 @@ async function notifyTeamAboutCancellation(booking: AppointmentFull) {
   }
 
   // Notify team admins
-  if (teamAdmins && teamAdmins.length > 0) {
-    const adminNotificationPromises = teamAdmins.map((admin) =>
+  // An admin who is also the assigned member only gets the member email.
+  const adminsToNotify = (teamAdmins ?? []).filter(
+    (admin) => admin.id !== booking.teamMemberId
+  );
+  if (adminsToNotify.length > 0) {
+    const adminNotificationPromises = adminsToNotify.map((admin) =>
       notifyAdminAboutCancellation(booking, admin.user)
     );
     await Promise.allSettled(adminNotificationPromises);

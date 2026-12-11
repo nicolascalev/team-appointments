@@ -217,13 +217,17 @@ function EditTeamMemberFormContent({
                 />
               </Group>
               <Text size="sm">
-                From {formatDateLong(new Date(blockOff.start))} <br />
-                To {formatDateLong(new Date(blockOff.end))}
+                From {formatDateLong(new Date(blockOff.start), member.team.timezone)}{" "}
+                <br />
+                To {formatDateLong(new Date(blockOff.end), member.team.timezone)}
               </Text>
               <Text size="sm">Reason: {blockOff.reason}</Text>
             </Card>
           ))}
-          <BlockOffsForm onChange={setBlockOffsData} />
+          <BlockOffsForm
+            onChange={setBlockOffsData}
+            timeZone={member.team.timezone}
+          />
         </Stack>
       </SimpleGrid>
       <Divider my="xl" />

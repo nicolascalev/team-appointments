@@ -4,7 +4,14 @@ import LabelWithInfo from "./LabelWithInfo";
 import EditTeamMemberModal from "./EditTeamMemberModal";
 import { formatDateLong } from "@/lib/utils";
 
-function TeamMemberCard({ member }: { member: TeamMemberCardType }) {
+function TeamMemberCard({
+  member,
+  timeZone,
+}: {
+  member: TeamMemberCardType;
+  /** The team's timezone; block-off times are shown in it. */
+  timeZone: string;
+}) {
   return (
     <Card withBorder>
       <Group justify="space-between">
@@ -66,8 +73,8 @@ function TeamMemberCard({ member }: { member: TeamMemberCardType }) {
           <div>
             {member.blockOffs.map((blockOff) => (
               <Text key={blockOff.id} size="sm" c="dimmed">
-                {formatDateLong(new Date(blockOff.start))} -{" "}
-                {formatDateLong(new Date(blockOff.end))}
+                {formatDateLong(new Date(blockOff.start), timeZone)} -{" "}
+                {formatDateLong(new Date(blockOff.end), timeZone)}
               </Text>
             ))}
           </div>

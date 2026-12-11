@@ -22,27 +22,104 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { IconAlertCircle, IconChevronLeft } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconChevronLeft,
+  IconWorld,
+} from "@tabler/icons-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import moment from "moment";
+import { timeZoneLabel } from "@/lib/timezone";
 
+type BookingTeam = BookingService["team"];
+
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+/** "13:30" -> "1:30 PM" (wall-clock string, no timezone conversion). */
 function prettyHour(hour: string) {
-  return moment(hour, "HH:mm").format("h:mm A");
+  const [h, m] = hour.split(":").map(Number);
+  const suffix = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m || 0).padStart(2, "0")} ${suffix}`;
+}
+
+function TeamItem({ team }: { team: BookingTeam }) {
+  return (
+    <Group>
+      <Avatar src={team.avatarUrl}>{team.name.slice(0, 2)}</Avatar>
+      <div>
+        <Text fw={500}>{team.name}</Text>
+        <Text size="sm" c="dimmed">
+          {team.category}
+        </Text>
+      </div>
+    </Group>
+  );
+}
+
+function TimeZoneNote({ team }: { team: BookingTeam }) {
+  return (
+    <Group gap={6} wrap="nowrap">
+      <IconWorld size={14} color="var(--mantine-color-dimmed)" />
+      <Text size="xs" c="dimmed">
+        All times are in {team.name}&apos;s local time:{" "}
+        {timeZoneLabel(team.timezone)}
+      </Text>
+    </Group>
+  );
+}
+
+function TeamAvailability({ team }: { team: BookingTeam }) {
+  return (
+    <>
+      <Text fw={500}>Business hours</Text>
+      <TimeZoneNote team={team} />
+      <div>
+        {team.businessHours.map((availability) => (
+          <Text key={availability.id} size="sm" c="dimmed">
+            {WEEKDAYS[availability.dayOfWeek]}:{" "}
+            {prettyHour(availability.openTime)} -{" "}
+            {prettyHour(availability.closeTime)}
+          </Text>
+        ))}
+      </div>
+      <Divider />
+      <Text fw={500}>Member availability</Text>
+      {team.members.map((member) => (
+        <div key={member.id}>
+          <Text size="sm" fw={500}>
+            {member.user.name}
+          </Text>
+          {member.availability.map((availability) => (
+            <Text key={availability.id} size="sm" c="dimmed">
+              {WEEKDAYS[availability.dayOfWeek]}:{" "}
+              {prettyHour(availability.startTime)} -{" "}
+              {prettyHour(availability.endTime)}
+            </Text>
+          ))}
+        </div>
+      ))}
+    </>
+  );
 }
 
 function BookServiceClient({
   service,
   slug,
+  minDateKey,
 }: {
   service: BookingService;
   slug: string;
+  minDateKey: string;
 }) {
-  const minDate = new Date(
-    Date.now() +
-      (service.team.settings?.minBookingNoticeMinutes ?? 5) * 60 * 1000
-  );
-
   // State for selected slot
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -103,52 +180,6 @@ function BookServiceClient({
     urlParams.date &&
     loadedSlots.length === 0;
 
-  const TeamItem = () => (
-    <Group>
-      <Avatar src={service.team.avatarUrl}>
-        {service.team.name.slice(0, 2)}
-      </Avatar>
-      <div>
-        <Text fw={500}>{service.team.name}</Text>
-        <Text size="sm" c="dimmed">
-          {service.team.category}
-        </Text>
-      </div>
-    </Group>
-  );
-
-  const TeamAvailability = () => (
-    <>
-      <Text fw={500}>Business hours</Text>
-      <div>
-        {service.team.businessHours.map((availability) => (
-          <Text key={availability.id} size="sm" c="dimmed">
-            {new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(
-              new Date(2024, 0, availability.dayOfWeek)
-            )}
-            : {prettyHour(availability.openTime)} - {prettyHour(availability.closeTime)}
-          </Text>
-        ))}
-      </div>
-      <Divider />
-      <Text fw={500}>Member availability</Text>
-      {service.team.members.map((member) => (
-        <div key={member.id}>
-          <Text size="sm" fw={500}>
-            {member.user.name}
-          </Text>
-          {member.availability.map((availability) => (
-            <Text key={availability.id} size="sm" c="dimmed">
-              {new Intl.DateTimeFormat("en-US", {
-                weekday: "long",
-              }).format(new Date(2024, 0, availability.dayOfWeek))}
-              : {prettyHour(availability.startTime)} - {prettyHour(availability.endTime)}
-            </Text>
-          ))}
-        </div>
-      ))}
-    </>
-  );
 
   return (
     <Container py="xl" size="lg">
@@ -167,15 +198,15 @@ function BookServiceClient({
           display={{ base: "none", md: "block" }}
         >
           <Stack>
-            <TeamItem />
+            <TeamItem team={service.team} />
             <Divider />
-            <TeamAvailability />
+            <TeamAvailability team={service.team} />
           </Stack>
         </GridCol>
         <GridCol span={{ base: 12, md: 8 }}>
           <Flex direction="column" gap="md">
             <Box display={{ base: "block", md: "none" }}>
-              <TeamItem />
+              <TeamItem team={service.team} />
             </Box>
             <Text fw={500}>Book service</Text>
             {!service.isActive && (
@@ -259,7 +290,7 @@ function BookServiceClient({
               )}
               <div>
                 <BookingServiceDateInput
-                  minDate={minDate}
+                  minDate={minDateKey}
                   businessHours={service.team.businessHours}
                 />
               </div>
@@ -272,6 +303,7 @@ function BookServiceClient({
                   onLoadingChange={setSlotsLoading}
                 />
               </div>
+              <TimeZoneNote team={service.team} />
             </Flex>
             <Group justify="flex-end" mt="xl">
               <BookingServiceConfirm
@@ -293,7 +325,7 @@ function BookServiceClient({
         size="md"
       >
         <Stack>
-          <TeamAvailability />
+          <TeamAvailability team={service.team} />
           <Group justify="flex-end">
             <Button
               variant="default"

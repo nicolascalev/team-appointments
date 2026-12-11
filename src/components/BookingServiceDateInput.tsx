@@ -2,12 +2,14 @@
 import { DateInput } from "@mantine/dates";
 import React, { useState } from "react";
 import { BusinessHour } from "../../prisma/generated/client";
+import { dayOfWeekOf } from "@/lib/timezone";
 
 function BookingServiceDateInput({
   minDate,
   businessHours,
 }: {
-  minDate: Date;
+  /** Earliest bookable calendar date ("YYYY-MM-DD") in the team's timezone. */
+  minDate: string;
   businessHours: BusinessHour[];
 }) {
   const [selectedDate, setSelectedDate] = useState<string | null>(() => {
@@ -45,13 +47,10 @@ function BookingServiceDateInput({
       highlightToday
       onChange={handleDateChange}
       excludeDate={(date) => {
-        // Parse date string manually to avoid timezone issues
-        // DateInput typically passes dates in YYYY-MM-DD format
-        const [year, month, day] = date.split('-').map(Number);
-        const parsedDate = new Date(year, month - 1, day); // month is 0-indexed in JS Date
-        const dayOfWeek = parsedDate.getDay();
-        const isExcluded = !businessHours.some((hour) => hour.dayOfWeek === dayOfWeek);
-        return isExcluded;
+        // Calendar dates are compared as plain "YYYY-MM-DD" values, so the
+        // visitor's own timezone never shifts the day of the week.
+        const dayOfWeek = dayOfWeekOf(date);
+        return !businessHours.some((hour) => hour.dayOfWeek === dayOfWeek);
       }}
       weekendDays={[]}
       valueFormat="dddd MMM D, YYYY"

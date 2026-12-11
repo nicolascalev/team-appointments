@@ -2,7 +2,6 @@
 import { prisma } from "@/lib/prisma";
 import { tryCatch } from "@/lib/try-catch";
 import { validateSlotAvailability } from "./slots";
-import moment from "moment";
 import { sendTemplateEmail } from "@/lib/sendEmail";
 import {
   bookingConfirmationEmail,
@@ -11,7 +10,7 @@ import {
   toAppointmentEmailData,
 } from "@/lib/emails/templates";
 import { AppointmentFull } from "@/lib/types";
-import { TeamRole } from "../../prisma/generated";
+import { AppointmentStatus, TeamRole } from "../../prisma/generated";
 
 export async function getBookingPageData(slug: string) {
   // we select the team and include the services that are active and have a member that is schedulable, active, and has a service assigned
@@ -99,7 +98,6 @@ export async function getServiceBookingPageData(serviceId: string) {
   return { data: service, error: null };
 }
 
-// TODO: double check this function and the appointment availability function because I think it's not doing the date math correctly
 export async function createBooking(data: {
   name: string;
   email: string;
@@ -111,7 +109,7 @@ export async function createBooking(data: {
   const { data: service, error: serviceError } = await tryCatch(
     prisma.service.findUnique({
       where: { id: data.serviceId },
-      select: { teamId: true, duration: true },
+      select: { teamId: true, duration: true, buffer: true },
     })
   );
 
@@ -147,8 +145,9 @@ export async function createBooking(data: {
   const selectedEmployeeId =
     availableEmployees[Math.floor(Math.random() * availableEmployees.length)];
 
-  // Create the appointment with the selected employee
-  const startTime = moment(data.timeSlot).toDate();
+  // Create the appointment with the selected employee. timeSlot is an ISO
+  // instant produced by getAvailableSlots (team-timezone aware).
+  const startTime = new Date(data.timeSlot);
   const endTime = new Date(startTime.getTime() + service.duration * 60 * 1000);
 
   const { data: appointment, error } = await tryCatch(
@@ -177,6 +176,35 @@ export async function createBooking(data: {
 
   if (error) {
     return { data: null, error: "Failed to create booking" };
+  }
+
+  // Two people can pass validation for the same slot at the same moment.
+  // After inserting, look for an overlapping active appointment for the same
+  // member; if there is one, the appointment with the larger id gives way,
+  // so exactly one of two simultaneous bookings survives.
+  const bufferEnd = new Date(endTime.getTime() + (service.buffer ?? 0) * 60 * 1000);
+  const { data: clashes } = await tryCatch(
+    prisma.appointment.findMany({
+      where: {
+        id: { not: appointment.id },
+        teamMemberId: appointment.teamMemberId,
+        status: { in: [AppointmentStatus.CONFIRMED, AppointmentStatus.RESCHEDULED] },
+        start: { lt: bufferEnd },
+        end: { gt: new Date(startTime.getTime() - 24 * 60 * 60 * 1000) },
+      },
+      include: { service: true },
+    })
+  );
+  const clash = (clashes ?? []).find((other) => {
+    const otherEnd = new Date(other.end.getTime() + (other.service?.buffer ?? 0) * 60 * 1000);
+    return other.start < bufferEnd && startTime < otherEnd;
+  });
+  if (clash && clash.id < appointment.id) {
+    await tryCatch(prisma.appointment.delete({ where: { id: appointment.id } }));
+    return {
+      data: null,
+      error: "Sorry, that time was just booked by someone else. Please pick another slot.",
+    };
   }
 
   // notify client
@@ -244,9 +272,13 @@ async function notifyTeamAdminsAndMember(booking: AppointmentFull) {
     return;
   }
 
-  // Notify team admins
-  if (teamAdmins && teamAdmins.length > 0) {
-    const adminNotificationPromises = teamAdmins.map(admin => 
+  // Notify team admins (an admin who is also the assigned member only gets
+  // the team-member email below, not both)
+  const adminsToNotify = (teamAdmins ?? []).filter(
+    (admin) => admin.id !== booking.teamMemberId
+  );
+  if (adminsToNotify.length > 0) {
+    const adminNotificationPromises = adminsToNotify.map(admin =>
       notifyTeamAdmin(booking, admin.user)
     );
     await Promise.allSettled(adminNotificationPromises);

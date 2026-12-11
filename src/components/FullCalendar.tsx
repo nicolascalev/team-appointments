@@ -22,6 +22,7 @@ import { useState } from "react";
 import { Team } from "../../prisma/generated";
 import { useEvents } from "@/lib/useEvents";
 import { useDisclosure } from "@mantine/hooks";
+import { appointmentsOnDay, blockOffsOnDay } from "@/lib/calendarEvents";
 import CalendarDayDrawer from "./CalendarDayDrawer";
 import { AppointmentFull, EventFull } from "@/lib/types";
 
@@ -54,30 +55,13 @@ function FullCalendar({ selectedTeams }: FullCalendarProps) {
     selectedTeams.map((team) => team.id),
     format(currentDate, "yyyy-MM-dd")
   );
-  // Helper function to check if a date falls within a block off range
-  const isDateInBlockOffRange = (date: Date, blockOff: EventFull) => {
-    const blockOffStart = new Date(blockOff.start);
-    const blockOffEnd = new Date(blockOff.end);
-    const checkDate = new Date(date);
-    
-    // Set time to start of day for comparison
-    checkDate.setHours(0, 0, 0, 0);
-    blockOffStart.setHours(0, 0, 0, 0);
-    blockOffEnd.setHours(0, 0, 0, 0);
-    
-    return checkDate >= blockOffStart && checkDate <= blockOffEnd;
-  };
 
   const hasEventsOnDay = (date: Date) => {
-    const hasAppointments = eventsData?.appointments?.some(
-      (appointment) =>
-        format(new Date(appointment.start), "yyyy-MM-dd") ===
-        format(date, "yyyy-MM-dd")
+    const dayKey = format(date, "yyyy-MM-dd");
+    return (
+      appointmentsOnDay(eventsData?.appointments, dayKey).length > 0 ||
+      blockOffsOnDay(eventsData?.blockOffs, dayKey).length > 0
     );
-    const hasBlockOffs = eventsData?.blockOffs?.some(
-      (blockOff) => isDateInBlockOffRange(date, blockOff)
-    );
-    return hasAppointments || hasBlockOffs;
   };
 
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
@@ -89,18 +73,9 @@ function FullCalendar({ selectedTeams }: FullCalendarProps) {
   const [filteredBlockOffs, setFilteredBlockOffs] = useState<EventFull[]>([]);
   function handleDayClick(day: Date) {
     setSelectedDay(day);
-    setFilteredAppointments(
-      eventsData?.appointments?.filter(
-        (appointment) =>
-          format(new Date(appointment.start), "yyyy-MM-dd") ===
-          format(day, "yyyy-MM-dd")
-      ) || []
-    );
-    setFilteredBlockOffs(
-      eventsData?.blockOffs?.filter(
-        (blockOff) => isDateInBlockOffRange(day, blockOff)
-      ) || []
-    );
+    const dayKey = format(day, "yyyy-MM-dd");
+    setFilteredAppointments(appointmentsOnDay(eventsData?.appointments, dayKey));
+    setFilteredBlockOffs(blockOffsOnDay(eventsData?.blockOffs, dayKey));
     openDayDrawer();
   }
 
@@ -192,28 +167,10 @@ function Day({
   };
   handleDayClick: (day: Date) => void;
 }) {
-  // Helper function to check if a date falls within a block off range
-  const isDateInBlockOffRange = (date: Date, blockOff: EventFull) => {
-    const blockOffStart = new Date(blockOff.start);
-    const blockOffEnd = new Date(blockOff.end);
-    const checkDate = new Date(date);
-    
-    // Set time to start of day for comparison
-    checkDate.setHours(0, 0, 0, 0);
-    blockOffStart.setHours(0, 0, 0, 0);
-    blockOffEnd.setHours(0, 0, 0, 0);
-    
-    return checkDate >= blockOffStart && checkDate <= blockOffEnd;
-  };
 
-  const filteredAppointments = eventsData?.appointments?.filter(
-    (appointment) =>
-      format(new Date(appointment.start), "yyyy-MM-dd") ===
-      format(day, "yyyy-MM-dd")
-  );
-  const filteredBlockOffs = eventsData?.blockOffs?.filter(
-    (blockOff) => isDateInBlockOffRange(day, blockOff)
-  );
+  const dayKey = format(day, "yyyy-MM-dd");
+  const filteredAppointments = appointmentsOnDay(eventsData?.appointments, dayKey);
+  const filteredBlockOffs = blockOffsOnDay(eventsData?.blockOffs, dayKey);
   const totalEvents =
     (filteredAppointments?.length || 0) + (filteredBlockOffs?.length || 0);
   return (

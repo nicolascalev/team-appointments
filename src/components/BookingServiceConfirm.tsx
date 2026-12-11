@@ -18,7 +18,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { schemaResolver, useForm } from "@mantine/form";
 import { showNotification } from "@mantine/notifications";
 import { IconChevronRight } from "@tabler/icons-react";
-import moment from "moment";
+import { formatInTimeZone, timeZoneAbbreviation } from "@/lib/timezone";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -117,7 +117,12 @@ function BookingServiceConfirm({
                 Date and time
               </Text>
               <Text size="sm">
-                {moment(selectedSlot).format("dddd, MMMM D, YYYY h:mm A")}
+                {selectedSlot &&
+                  `${formatInTimeZone(
+                    selectedSlot,
+                    service.team.timezone,
+                    "EEEE, MMMM d, yyyy h:mm a"
+                  )} ${timeZoneAbbreviation(selectedSlot, service.team.timezone)}`}
               </Text>
             </div>
             <div>

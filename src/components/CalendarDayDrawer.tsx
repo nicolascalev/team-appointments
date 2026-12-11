@@ -18,7 +18,8 @@ import {
   IconCalendar,
   IconClock,
 } from "@tabler/icons-react";
-import moment from "moment";
+import { format } from "date-fns";
+import { formatInTimeZone, timeZoneAbbreviation } from "@/lib/timezone";
 
 function CalendarDayDrawer({
   opened,
@@ -42,7 +43,10 @@ function CalendarDayDrawer({
     <Drawer
       opened={opened}
       onClose={onClose}
-      title={"Events for " + moment(selectedDay).format("dddd, MMMM D, YYYY")}
+      title={
+        "Events for " +
+        (selectedDay ? format(selectedDay, "EEEE, MMMM d, yyyy") : "")
+      }
       position="right"
     >
       <Stack>
@@ -179,8 +183,9 @@ function AppointmentItem({ appointment }: { appointment: AppointmentFull }) {
           {appointment.service.name}
         </Text>
         <Badge size="xs" variant="light">
-          {moment(appointment.start).format("h:mm A")} -{" "}
-          {moment(appointment.end).format("h:mm A")}
+          {formatInTimeZone(appointment.start, appointment.team?.timezone, "h:mm a")} -{" "}
+          {formatInTimeZone(appointment.end, appointment.team?.timezone, "h:mm a")}{" "}
+          {timeZoneAbbreviation(appointment.start, appointment.team?.timezone)}
         </Badge>
       </Group>
       <Text size="xs" c="dimmed">
@@ -209,10 +214,13 @@ function BlockOffItem({ blockOff }: { blockOff: EventFull }) {
       </Group>
 
       <Text size="xs" c="dimmed">
-        From {moment(blockOff.start).format("dd, MMM D, YYYY h:mm A")}
+        From{" "}
+        {formatInTimeZone(blockOff.start, blockOff.teamMember.team?.timezone, "EEE, MMM d, yyyy h:mm a")}
       </Text>
       <Text size="xs" c="dimmed">
-        To {moment(blockOff.end).format("dd, MMM D, YYYY h:mm A")}
+        To{" "}
+        {formatInTimeZone(blockOff.end, blockOff.teamMember.team?.timezone, "EEE, MMM d, yyyy h:mm a")}{" "}
+        {timeZoneAbbreviation(blockOff.end, blockOff.teamMember.team?.timezone)}
       </Text>
       <Text size="xs" c="dimmed">
         Staff: {blockOff.teamMember.user.name}
